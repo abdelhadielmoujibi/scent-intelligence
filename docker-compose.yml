@@ -30,6 +30,8 @@ services:
       - "8000:8000"
     env_file:
       - .env
+    environment:
+      DJANGO_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD}
     depends_on:
       db:
         condition: service_healthy

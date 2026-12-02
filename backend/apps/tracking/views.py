@@ -30,6 +30,13 @@ class SessionEndView(APIView):
         if session.user_id and (not request.user.is_authenticated or session.user_id != request.user.id):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("This session belongs to another customer.")
+        changed_fields = []
         if not session.ended_at:
-            session.ended_at = timezone.now(); session.save(update_fields=["ended_at"])
+            session.ended_at = timezone.now()
+            changed_fields.append("ended_at")
+        if session.revenue is None:
+            session.revenue = False
+            changed_fields.append("revenue")
+        if changed_fields:
+            session.save(update_fields=changed_fields)
         return Response(ShoppingSessionSerializer(session).data, status=status.HTTP_200_OK)

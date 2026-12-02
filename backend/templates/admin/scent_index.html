@@ -1,0 +1,82 @@
+{% extends "admin/index.html" %}
+{% load i18n %}
+
+{% block content %}
+<style>
+  .scent-dashboard { margin: 0 0 28px; }
+  .scent-dashboard__heading { margin: 0 0 14px; color: var(--body-fg, #242038); font-size: 20px; }
+  .scent-dashboard__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 22px; }
+  .scent-dashboard__card { padding: 16px; border: 1px solid var(--border-color, #dedbe8); border-radius: 10px; background: var(--darkened-bg, #fff); }
+  .scent-dashboard__label { display: block; color: var(--body-quiet-color, #716d7d); font-size: 12px; margin-bottom: 7px; }
+  .scent-dashboard__value { color: var(--body-fg, #242038); font-size: 24px; font-weight: 700; }
+  .scent-dashboard__actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
+  .scent-dashboard__action { display: inline-block; padding: 9px 13px; border-radius: 7px; background: #5c3b96; color: #fff !important; font-weight: 600; text-decoration: none; }
+  .scent-dashboard__action:hover { background: #452b78; }
+  .scent-dashboard__section { margin: 22px 0; }
+  .scent-dashboard__table-wrap { overflow-x: auto; }
+  .scent-dashboard table { width: 100%; border-collapse: collapse; }
+  .scent-dashboard th, .scent-dashboard td { padding: 9px 10px; border-bottom: 1px solid var(--border-color, #dedbe8); text-align: left; }
+  .scent-dashboard th { color: var(--body-quiet-color, #716d7d); font-size: 12px; }
+  .scent-dashboard__muted { color: var(--body-quiet-color, #716d7d); }
+</style>
+
+<section class="scent-dashboard" aria-label="Store dashboard">
+  <h2 class="scent-dashboard__heading">Store at a glance</h2>
+  <div class="scent-dashboard__cards">
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Users</span><span class="scent-dashboard__value">{{ dashboard_total_users }}</span></div>
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Active products</span><span class="scent-dashboard__value">{{ dashboard_active_products }}</span></div>
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Units in stock</span><span class="scent-dashboard__value">{{ dashboard_stock_units }}</span></div>
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Low stock products (5 or fewer)</span><span class="scent-dashboard__value">{{ dashboard_low_stock }}</span></div>
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Visitor sessions</span><span class="scent-dashboard__value">{{ dashboard_visits }}</span></div>
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Identified visitors</span><span class="scent-dashboard__value">{{ dashboard_identified_visitors }}</span></div>
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Guest sessions</span><span class="scent-dashboard__value">{{ dashboard_guest_visits }}</span></div>
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Purchased</span><span class="scent-dashboard__value">{{ dashboard_purchases }}</span></div>
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Did not purchase</span><span class="scent-dashboard__value">{{ dashboard_no_purchases }}</span></div>
+    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Outcome pending</span><span class="scent-dashboard__value">{{ dashboard_pending_outcomes }}</span></div>
+  </div>
+  <div class="scent-dashboard__actions">
+    <a class="scent-dashboard__action" href="{% url 'admin:accounts_user_changelist' %}">Manage users</a>
+    <a class="scent-dashboard__action" href="{% url 'admin:catalog_product_changelist' %}">Products and stock</a>
+    <a class="scent-dashboard__action" href="{% url 'admin:tracking_shoppingsession_changelist' %}">All visitor sessions</a>
+  </div>
+
+  <section class="scent-dashboard__section">
+    <h2 class="scent-dashboard__heading">Registered visitors</h2>
+    <div class="scent-dashboard__table-wrap">
+      <table>
+        <thead><tr><th>User</th><th>Visits</th><th>Purchased</th><th>Did not purchase</th><th>Last visit</th></tr></thead>
+        <tbody>
+          {% for visitor in dashboard_top_visitors %}
+            <tr>
+              <td><a href="{% url 'admin:accounts_user_change' visitor.pk %}">{{ visitor.email }}</a></td>
+              <td>{{ visitor.visit_count }}</td><td>{{ visitor.purchase_count }}</td><td>{{ visitor.no_purchase_count }}</td>
+              <td>{{ visitor.last_visit|date:"M j, Y H:i" }}</td>
+            </tr>
+          {% empty %}<tr><td colspan="5" class="scent-dashboard__muted">No registered visitors have been tracked yet.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="scent-dashboard__section">
+    <h2 class="scent-dashboard__heading">Recent visitor sessions</h2>
+    <div class="scent-dashboard__table-wrap">
+      <table>
+        <thead><tr><th>Visitor</th><th>Started</th><th>Events</th><th>Outcome</th></tr></thead>
+        <tbody>
+          {% for session in dashboard_recent_sessions %}
+            <tr>
+              <td>{% if session.user %}<a href="{% url 'admin:accounts_user_change' session.user_id %}">{{ session.user.email }}</a>{% else %}Guest visitor{% endif %}</td>
+              <td><a href="{% url 'admin:tracking_shoppingsession_change' session.pk %}">{{ session.started_at|date:"M j, Y H:i" }}</a></td>
+              <td>{{ session.event_count }}</td>
+              <td>{% if session.revenue %}Purchased{% elif session.revenue == False %}Did not purchase{% else %}Pending{% endif %}</td>
+            </tr>
+          {% empty %}<tr><td colspan="4" class="scent-dashboard__muted">No visitor sessions have been recorded yet.</td></tr>{% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</section>
+
+{{ block.super }}
+{% endblock %}
