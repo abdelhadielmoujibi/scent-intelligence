@@ -1,6 +1,7 @@
 import React from "react";
 import Image from "next/image";
 import { BottleSilhouette } from "@/data/abirCatalog";
+import { ParallaxFrame } from "@/components/ScrollMotion";
 
 interface StudioFlaconProps {
   silhouette: BottleSilhouette;
@@ -195,14 +196,18 @@ export function StudioFlaconSvg({
 export function WinterHeroCanvas() {
   return (
     <div className="relative w-full h-[540px] sm:h-[665px] overflow-hidden bg-[#DCE8F2] select-none">
-      <Image
-        src="/images/hero/abir-winter-hero.png"
-        alt="ABIR N°1 Winter Fragrance Holiday Selection in Alpine Snow"
-        fill
-        priority
-        sizes="100vw"
-        className="object-cover object-bottom"
-      />
+      <ParallaxFrame speed={0.14} baseScale={1.06} className="w-full h-full animate-abir-hero">
+        <div className="relative w-full h-full">
+          <Image
+            src="/images/hero/abir-winter-hero.png"
+            alt="ABIR N°1 Winter Fragrance Holiday Selection in Alpine Snow"
+            fill
+            priority
+            sizes="100vw"
+            className="object-cover object-bottom"
+          />
+        </div>
+      </ParallaxFrame>
       {/* Subtle pale top gradient so overlay header & floating sub-nav remain crisp */}
       <div
         aria-hidden="true"
