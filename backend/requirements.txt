@@ -3,6 +3,7 @@ Django>=5.2,<5.3
 djangorestframework
 psycopg[binary]
 django-environ
+django-cors-headers>=4.7,<5
 djangorestframework-simplejwt
 drf-spectacular
 Pillow
