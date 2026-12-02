@@ -1,8 +1,12 @@
+import secrets
+
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+from apps.accounts.models import User
+from .features import build_session_features
 from .models import SessionEvent, ShoppingSession
 from .serializers import SessionEventSerializer, ShoppingSessionSerializer
 
@@ -18,6 +22,19 @@ class SessionListCreateView(generics.ListCreateAPIView):
 class EventCreateView(generics.CreateAPIView):
     serializer_class = SessionEventSerializer
     permission_classes = [permissions.AllowAny]
+
+class SessionFeaturesView(APIView):
+    permission_classes = [permissions.AllowAny]
+    def get(self, request, pk):
+        session = get_object_or_404(ShoppingSession, pk=pk)
+        is_admin = request.user.is_authenticated and request.user.role == User.Role.ADMIN
+        is_owner = request.user.is_authenticated and session.user_id == request.user.id
+        supplied_token = request.headers.get("X-Session-Token", "")
+        has_guest_token = secrets.compare_digest(supplied_token, session.session_token)
+        if not (is_admin or is_owner or has_guest_token):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("A valid session token or session owner account is required.")
+        return Response(build_session_features(session))
 
 class SessionEndView(APIView):
     permission_classes = [permissions.AllowAny]

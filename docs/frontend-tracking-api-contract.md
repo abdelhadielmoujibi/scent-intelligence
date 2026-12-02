@@ -1,0 +1,223 @@
+# Frontend tracking API contract
+
+Base URL for local development: `http://localhost:8000/api`
+
+Tracking endpoints are public and use a random first-party visitor UUID plus a per-session token. Do not put names, email addresses, raw search text, or other personal data into event paths or metadata. Keep the visitor UUID in first-party storage only when your consent/privacy flow allows it. The backend HMACs it and does not store the raw UUID.
+
+## 1. Start a shopping session
+
+`POST /tracking/sessions/`
+
+Request:
+
+```json
+{
+  "visitor_id": "a UUID generated once per browser and persisted first-party",
+  "timezone_name": "Africa/Casablanca",
+  "traffic_type": "direct",
+  "region": "MA"
+}
+```
+
+`visitor_id`, `timezone_name`, `traffic_type`, and `region` are optional. Use `crypto.randomUUID()` for `visitor_id`. Use `Intl.DateTimeFormat().resolvedOptions().timeZone` for the timezone. Region is a coarse ISO 3166-1 alpha-2 country code and should only be sent when the product's privacy/consent behavior permits it. `traffic_type` accepts `direct`, `organic_search`, `paid_search`, `social`, `email`, `referral`, `campaign`, or `other`. Do not infer detailed campaign/source values from private user data.
+
+Response (`201`):
+
+```json
+{
+  "id": 42,
+  "session_token": "opaque-session-token",
+  "visitor_type": "New_Visitor",
+  "operating_system": "Windows",
+  "browser": "Chrome",
+  "region": "MA",
+  "traffic_type": "direct",
+  "timezone_name": "Africa/Casablanca",
+  "started_at": "2026-12-02T12:00:00Z",
+  "ended_at": null,
+  "revenue": null
+}
+```
+
+Persist `id` and `session_token` for the active shopping session. Treat the session token as a secret; send it only to this API over HTTPS in production. The backend classifies browser/OS from the request User-Agent. `visitor_type` is `Other` if no stable visitor UUID or signed-in account is available.
+
+## 2. Send events
+
+`POST /tracking/events/`
+
+Common request:
+
+```json
+{
+  "session_token": "opaque-session-token",
+  "event_type": "PAGE_VIEW",
+  "page_type": "PRODUCT",
+  "page_path": "/products/rose-noir",
+  "product": 17
+}
+```
+
+`product` is optional and, when supplied, must be the numeric primary key from `GET /products/`. Until the frontend catalog is connected to backend product IDs, omit it. `page_path` must be a relative internal path with no query string. The target route taxonomy is `HOME`, `CATEGORY`, `PRODUCT`, `SEARCH`, `CART`, `CHECKOUT`, `ACCOUNT`, and `OTHER`. The backend must add these choices; legacy `ADMINISTRATIVE` and `INFORMATIONAL` categories may remain for the existing candidate features.
+
+Supported event types:
+
+| Event | When to send | Extra fields |
+| --- | --- | --- |
+| `PAGE_VIEW` | Once when a route becomes active | `page_type`, `page_path`; optional `product` |
+| `PAGE_DURATION` | When leaving a route or hiding/closing the page | same page fields and integer `duration_seconds`; duration alone is not a meaningful bounce interaction |
+| `PRODUCT_VIEW` | Optional product-specific interaction; avoid duplicating page-view counts | optional `product` |
+| `CATEGORY_VIEW` | Optional category-specific interaction | `page_type: CATEGORY` |
+| `SEARCH` | Search submitted | no raw query text; page path can identify the search route |
+| `ADD_TO_CART` | Item successfully added | optional `product` |
+| `REMOVE_FROM_CART` | Item removed | optional `product` |
+| `CHECKOUT_STARTED` | Checkout flow begins | `page_type: CHECKOUT` |
+
+The browser must not send `PURCHASE_COMPLETED`; the API rejects it. The backend writes that event only after an order is successfully created.
+
+Example duration request:
+
+```json
+{
+  "session_token": "opaque-session-token",
+  "event_type": "PAGE_DURATION",
+  "page_type": "PRODUCT",
+  "page_path": "/products/rose-noir",
+  "duration_seconds": 38,
+  "product": 17
+}
+```
+
+Success response (`201`) contains the event `id`, `event_type`, page fields, optional product, duration, and `created_at`. The token and internal session foreign key are not returned. Unknown/closed session tokens and events on another signed-in user's session are rejected.
+
+## 3. Checkout and session close
+
+Authenticated checkout: `POST /orders/checkout/` with `Authorization: Bearer <access-token>`. Include the optional `session_token` alongside the existing checkout/shipping fields. A successful order marks the session `revenue: true`, sets `ended_at`, and records `PURCHASE_COMPLETED` on the server. Do not mark a purchase from a client-side thank-you page alone.
+
+If a session ends without checkout, call `POST /tracking/sessions/{id}/end/`:
+
+```json
+{ "session_token": "opaque-session-token" }
+```
+
+This closes the session and sets `revenue: false` if the outcome is still unknown. It is safe to omit this call when the browser closes unexpectedly; such sessions retain a null outcome and should not be labeled as non-purchases in training data.
+
+## 4. Inspect candidate features (debug/admin integration)
+
+`GET /tracking/sessions/{id}/features/`
+
+Send `X-Session-Token: <opaque-session-token>` for guest sessions. An authenticated session owner or admin can also read it. Example response:
+
+```json
+{
+  "feature_contract_version": "candidate-v1",
+  "features": {
+    "Administrative": 0,
+    "Administrative_Duration": 0,
+    "Informational": 1,
+    "Informational_Duration": 14,
+    "ProductRelated": 2,
+    "ProductRelated_Duration": 38,
+    "BounceRates": null,
+    "ExitRates": null,
+    "PageValues": null,
+    "SpecialDay": 0.0,
+    "Month": "December",
+    "OperatingSystems": "Windows",
+    "Browser": "Chrome",
+    "Region": "MA",
+    "TrafficType": "direct",
+    "VisitorType": "New_Visitor",
+    "Weekend": false,
+    "SessionDurationSeconds": 91,
+    "SearchCount": 0,
+    "AddToCartCount": 1,
+    "RemoveFromCartCount": 0,
+    "CheckoutStartedCount": 0,
+    "PageViewCount": 3,
+    "SinglePageSessionProxy": false,
+    "ExitPageType": "PRODUCT"
+  },
+  "unavailable_features": {
+    "BounceRates": "Needs historical page-level bounce rates; single-page session proxy is supplied separately.",
+    "ExitRates": "Needs historical per-page exit denominators; last page type is supplied separately.",
+    "PageValues": "Needs historical page-value attribution; it cannot use this session's future purchase outcome."
+  },
+  "observed_outcome": null,
+  "prediction": { "class": null, "probability": null, "model_version": null }
+}
+```
+
+Zeros mean the session has page telemetry and no views/duration in that category. `null` plus `unavailable_features` means the value cannot currently be measured. `observed_outcome` is the later ground truth and must never be passed to a live prediction as an input. `prediction` remains null until a trained model is integrated. The frontend normally does not need to call this endpoint.
+
+## Feature formulas and ownership
+
+These definitions are Scent Intelligence proxies, not the original UCI calculations. Frontend sends raw observations; backend owns aggregation and configuration. The model must train and infer with these same definitions.
+
+### BounceRates
+
+A completed session is a bounce when it has exactly one `PAGE_VIEW` and no meaningful interaction. Meaningful interactions are `SEARCH`, `ADD_TO_CART`, `REMOVE_FROM_CART`, and `CHECKOUT_STARTED`. `PAGE_DURATION` alone does not count. Product/category view events are not needed if the frontend already sends one `PAGE_VIEW` for each route.
+
+For a live prediction, use earlier completed sessions only. For the current session's landing page type:
+
+`BounceRates = earlier bounced sessions with this landing page type / earlier completed sessions with this landing page type`
+
+Leave it `null` when the denominator is zero. Do not use the current session's eventual bounce label as an input to its own live prediction.
+
+### ExitRates
+
+An exit is the last `PAGE_VIEW` in a completed session. For each distinct page type viewed so far in the current session:
+
+`page type exit rate = earlier completed sessions whose last page has this type / earlier PAGE_VIEW events with this type`
+
+`ExitRates` is the unweighted average of those page-type rates. Use only sessions completed before the current prediction time; exclude the current session and future events. If none of the viewed page types has a nonzero denominator, return `null`. This measures exits after browsing and is separate from the bounce definition.
+
+### PageValues
+
+The backend owns this initial configurable mapping; frontend must never send values:
+
+| Page type | Value |
+| --- | ---: |
+| HOME | 0.2 |
+| CATEGORY | 1.0 |
+| PRODUCT | 3.0 |
+| SEARCH | 1.5 |
+| CART | 4.0 |
+| CHECKOUT | 5.0 |
+| ACCOUNT | 0.5 |
+
+`PageValues = average configured value across distinct mapped page types viewed so far in the current session`. Unknown types are ignored; return `null` if there are no mapped page types. These are custom starting proxies, not UCI values.
+
+### Frontend responsibilities
+
+- Start one backend session and retain its `id` and opaque `session_token` for the active visit.
+- Send exactly one `PAGE_VIEW` per route activation, with the canonical page type and path. Avoid sending query strings or personal data in paths.
+- Send interaction events only when the action succeeds. Do not send a client-authored `PURCHASE_COMPLETED`; checkout records that server-side.
+- Send `PAGE_DURATION` on route exit/page hide for duration features, without treating it as a bounce interaction.
+- Call the session-end endpoint on a deliberate exit when possible. Browser closes are unreliable; backend must also close abandoned sessions using a documented inactivity timeout before treating them as completed.
+- Never send `BounceRates`, `ExitRates`, `PageValues`, or a page-value score. Those are calculated by backend.
+
+### Backend responsibilities
+
+- Add the canonical page types and preserve route/event timestamps. Store a backend-owned configurable PageValues mapping.
+- Define session completion consistently (explicit end plus an inactivity timeout); incomplete sessions must not be labeled non-purchases or included in completed-session rate denominators.
+- At prediction time, calculate BounceRates and ExitRates only from earlier completed application sessions and PageValues only from the current session's observed page types to date.
+- Return `null` for unavailable denominators and ensure the training pipeline uses the same missing-value handling as inference.
+- Keep `revenue`, purchase outcome, final exit page, and future events out of live model input. Retrain and evaluate the model on application-derived features before enabling inference.
+
+## Other candidate features and collection responsibility
+
+| Candidate feature | Source | Frontend work |
+| --- | --- | --- |
+| Administrative / Informational / ProductRelated counts and durations | `PAGE_VIEW` + `PAGE_DURATION` grouped by `page_type` | Classify routes consistently and send elapsed seconds on route exit |
+| Month / Weekend | Session start timestamp in supplied timezone | Send valid IANA timezone |
+| VisitorType | Authenticated account and pseudonymous visitor UUID history | Persist a random UUID where consent permits |
+| OperatingSystems / Browser | Request User-Agent | None |
+| Region | Coarse country code | Optional, subject to privacy/consent; otherwise omit |
+| TrafficType | First-party entry/referral classification | Set broad allowed category or omit |
+| Search/cart/checkout interaction counts | Event stream | Send corresponding events after successful UI/API actions |
+| SpecialDay | Backend calendar | Black Friday is included automatically each year; optional dates can be configured for other promotions |
+| BounceRates / ExitRates / PageValues | Backend aggregation from prior completed sessions and current observed page types | No frontend feature values; send canonical events only |
+
+`SpecialDay` is a proximity score: `1.0` on a configured special date, declining linearly to `0.0` at the edge of `SPECIAL_DAY_WINDOW_DAYS`. Black Friday (the day after the fourth Thursday of November) is included automatically. Add other dates through `SPECIAL_DAY_DATES` in `.env` if needed.
+
+The formulas above are candidate-v2 and still require backend implementation and ML approval. There is no configured model artifact yet. Preserve model feature names and numeric types, but do not assume an existing model accepts these proxy values; retrain and evaluate with the same calculations and missing-value handling before enabling inference. Any feature changes require a new contract/model version.
