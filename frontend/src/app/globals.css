@@ -1,0 +1,19 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-jost), system-ui, -apple-system, sans-serif;
+  --font-serif: var(--font-cormorant), Georgia, serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body.high-contrast {
+  filter: contrast(1.12);
+}
+
+body.high-contrast a,
+body.high-contrast button {
+  text-underline-offset: 4px;
+}
