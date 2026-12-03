@@ -9,6 +9,7 @@ import { AbirHeader } from "@/components/AbirHeader";
 import { AbirFooter } from "@/components/AbirFooter";
 import { AbirOverlays } from "@/components/AbirOverlays";
 import { StudioFlaconSvg } from "@/components/AbirVisuals";
+import { ScrollReveal } from "@/components/ScrollMotion";
 import { useCart } from "@/context/CartContext";
 
 export default function GiftFinderPage() {
@@ -147,62 +148,62 @@ export default function GiftFinderPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            {finalList.map((p) => (
-              <div
-                key={p.id}
-                className="border border-[#ECECEC] bg-[#FAFAFA] p-5 flex flex-col justify-between space-y-4"
-              >
-                <Link href={`/product/${p.id}`} className="block overflow-hidden">
-                  {p.studioImage || p.editorialImage ? (
-                    <div className="relative aspect-[4/4.2] w-full bg-[#EFEFEF] overflow-hidden">
-                      <Image
-                        src={p.studioImage ?? p.editorialImage ?? ""}
-                        alt={p.name}
-                        fill
-                        sizes="(max-width: 768px) 50vw, 25vw"
-                        className="object-cover object-center hover:scale-105 transition-transform"
-                      />
-                    </div>
-                  ) : (
-                    <div className="py-4 flex justify-center">
-                      <StudioFlaconSvg
-                        silhouette={p.silhouette}
-                        name={p.name}
-                        liquidColor={p.liquidColor}
-                        accentColor={p.accentColor}
-                        className="w-36 h-44 hover:scale-105 transition-transform"
-                      />
-                    </div>
-                  )}
-                </Link>
-                <div className="space-y-2">
-                  <Link href={`/product/${p.id}`} className="block">
-                    <h3 className="text-xs font-semibold uppercase tracking-wider">
-                      {p.name}
-                    </h3>
-                    <p className="text-[10px] uppercase text-[#666666] mt-0.5 truncate">
-                      {p.subtitle}
-                    </p>
-                    <div className="text-xs font-medium mt-1">${p.price}</div>
+            {finalList.map((p, idx) => (
+              <ScrollReveal key={p.id} variant="fade-up" delayMs={idx * 90} className="h-full">
+                <div className="h-full border border-[#ECECEC] bg-[#FAFAFA] p-5 flex flex-col justify-between space-y-4">
+                  <Link href={`/product/${p.id}`} className="block overflow-hidden">
+                    {p.studioImage || p.editorialImage ? (
+                      <div className="relative aspect-[4/4.2] w-full bg-[#EFEFEF] overflow-hidden">
+                        <Image
+                          src={p.studioImage ?? p.editorialImage ?? ""}
+                          alt={p.name}
+                          fill
+                          sizes="(max-width: 768px) 50vw, 25vw"
+                          className="object-cover object-center hover:scale-105 transition-transform"
+                        />
+                      </div>
+                    ) : (
+                      <div className="py-4 flex justify-center">
+                        <StudioFlaconSvg
+                          silhouette={p.silhouette}
+                          name={p.name}
+                          liquidColor={p.liquidColor}
+                          accentColor={p.accentColor}
+                          className="w-36 h-44 hover:scale-105 transition-transform"
+                        />
+                      </div>
+                    )}
                   </Link>
-                  <button
-                    onClick={() => {
-                      const def = p.sizes[p.sizes.length - 1] ?? p.sizes[0];
-                      addItem({
-                        key: `${p.id}-${def.label}`,
-                        id: p.id,
-                        name: p.name,
-                        subtitle: `${def.label} · ${p.subtitle}`,
-                        price: def.price,
-                      });
-                    }}
-                    className="w-full py-2.5 bg-black text-white text-[11px] uppercase tracking-[0.18em] hover:bg-[#222222] transition flex items-center justify-center gap-1.5"
-                  >
-                    <Plus className="w-3.5 h-3.5" />
-                    <span>Add to Bag</span>
-                  </button>
+                  <div className="space-y-2">
+                    <Link href={`/product/${p.id}`} className="block">
+                      <h3 className="text-xs font-semibold uppercase tracking-wider">
+                        {p.name}
+                      </h3>
+                      <p className="text-[10px] uppercase text-[#666666] mt-0.5 truncate">
+                        {p.subtitle}
+                      </p>
+                      <div className="text-xs font-medium mt-1">${p.price}</div>
+                    </Link>
+                    <button
+                      onClick={() => {
+                        const def = p.sizes[p.sizes.length - 1] ?? p.sizes[0];
+                        addItem({
+                          key: `${p.id}-${def.label}`,
+                          id: p.id,
+                          backendProductId: p.backendId,
+                          name: p.name,
+                          subtitle: `${def.label} · ${p.subtitle}`,
+                          price: def.price,
+                        });
+                      }}
+                      className="w-full py-2.5 bg-black text-white text-[11px] uppercase tracking-[0.18em] hover:bg-[#222222] transition flex items-center justify-center gap-1.5"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add to Bag</span>
+                    </button>
+                  </div>
                 </div>
-              </div>
+              </ScrollReveal>
             ))}
           </div>
         </section>

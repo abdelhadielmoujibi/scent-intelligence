@@ -4,9 +4,11 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { Search, User, Star, ShoppingBag, ChevronDown } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { useAuth } from "@/context/AuthContext";
+import { ScrollProgressLine } from "@/components/ScrollMotion";
 
 interface AbirHeaderProps {
-  activeSubNav?: "season" | "selection" | "wrapping" | "finder";
+  activeSubNav?: "season" | "selection" | "wrapping" | "finder" | "account";
   overlayOnHero?: boolean;
 }
 
@@ -15,6 +17,7 @@ export function AbirHeader({
   overlayOnHero = false,
 }: AbirHeaderProps) {
   const { totalCount, wishlistIds, openBag, openWishlist, openSearch } = useCart();
+  const { user } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const subNavItems = [
@@ -25,10 +28,13 @@ export function AbirHeader({
   ] as const;
 
   const currentLabel =
-    subNavItems.find((i) => i.id === activeSubNav)?.label ?? "THE GIFT SELECTION";
+    activeSubNav === "account"
+      ? "MY ACCOUNT"
+      : subNavItems.find((i) => i.id === activeSubNav)?.label ?? "THE GIFT SELECTION";
 
   return (
     <>
+      <ScrollProgressLine />
       {/* Main Brand Header */}
       <header
         className={`w-full z-30 ${
@@ -60,11 +66,19 @@ export function AbirHeader({
               <Search className="w-[18px] h-[18px] stroke-[1.5]" />
             </button>
             <Link
-              href="/gift-finder"
-              aria-label="Gift Consultation"
-              className="p-1 hover:opacity-60 transition hidden sm:inline-flex"
+              href={user ? "/account" : "/sign-in"}
+              aria-label={user ? "My ABIR Account" : "Sign In"}
+              className="relative p-1 hover:opacity-60 transition inline-flex items-center gap-1.5"
             >
               <User className="w-[18px] h-[18px] stroke-[1.5]" />
+              {user && (
+                <>
+                  <span className="w-1.5 h-1.5 rounded-full bg-black" />
+                  <span className="hidden lg:inline text-[10px] font-semibold uppercase tracking-[0.14em]">
+                    {user.first_name || user.username}
+                  </span>
+                </>
+              )}
             </Link>
             <button
               onClick={openWishlist}

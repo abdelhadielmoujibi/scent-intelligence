@@ -3,6 +3,7 @@
 import React from "react";
 import Link from "next/link";
 import { useCart } from "@/context/CartContext";
+import { ScrollReveal } from "@/components/ScrollMotion";
 
 interface AbirFooterProps {
   breadcrumbLabel?: string;
@@ -28,7 +29,8 @@ export function AbirFooter({
 
       {/* Pure Black Luxury Footer */}
       <div className="bg-black text-white">
-        <div className="max-w-[1440px] mx-auto px-6 sm:px-12 pt-14 pb-10">
+        <ScrollReveal variant="fade-up" durationMs={850}>
+          <div className="max-w-[1440px] mx-auto px-6 sm:px-12 pt-14 pb-10">
           {/* Centered Wordmark */}
           <div className="text-center pb-14">
             <Link
@@ -59,9 +61,11 @@ export function AbirFooter({
                 Online Services
               </div>
               <ul className="space-y-2 text-[#9B9B9B]">
+                <li><Link href="/account" className="hover:text-white transition">My Account</Link></li>
+                <li><Link href="/sign-in" className="hover:text-white transition">Sign In</Link></li>
+                <li><Link href="/sign-up" className="hover:text-white transition">Create Account</Link></li>
                 <li><Link href="/#art-of-wrapping" className="hover:text-white transition">The Art of Wrapping</Link></li>
                 <li><Link href="/#art-of-wrapping" className="hover:text-white transition">Complimentary Shipping</Link></li>
-                <li><Link href="/#art-of-wrapping" className="hover:text-white transition">Complimentary Samples</Link></li>
                 <li><Link href="/gift-finder" className="hover:text-white transition">E-Gift Consultation</Link></li>
               </ul>
             </div>
@@ -122,7 +126,8 @@ export function AbirFooter({
               <a href="#top" className="hover:text-white transition">LinkedIn</a>
             </div>
           </div>
-        </div>
+          </div>
+        </ScrollReveal>
       </div>
     </footer>
   );

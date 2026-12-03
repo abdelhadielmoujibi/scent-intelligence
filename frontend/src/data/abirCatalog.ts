@@ -13,6 +13,8 @@ export type BottleSilhouette =
   | "candle-vessel"
   | "crush-box";
 
+export type ProductGender = "MEN" | "WOMEN" | "UNISEX";
+
 export interface ProductSize {
   label: string;
   price: number;
@@ -20,11 +22,19 @@ export interface ProductSize {
 
 export interface AbirProduct {
   id: string;
+  backendId?: number;
   name: string;
+  brand: string;
   subtitle: string;
   category: AbirCategory;
   badge?: "NEW" | "LIMITED EDITION";
   price: number;
+  original_price?: number;
+  volume_ml: number;
+  gender: ProductGender;
+  fragrance_family: string;
+  concentration: string;
+  stock: number;
   sizes: ProductSize[];
   isLargeFeature?: boolean;
   winterSceneTint?: "sky" | "midnight" | "gold" | "frost";
@@ -48,11 +58,19 @@ export interface AbirProduct {
 export const ABIR_PRODUCTS: AbirProduct[] = [
   {
     id: "abir-st-moritz",
+    backendId: 1,
     name: "ABIR – ST. MORITZ",
+    brand: "ABIR",
     subtitle: "LES EAUX D’ABIR · EAU DE TOILETTE SPRAY",
     category: "FRAGRANCE",
     badge: "NEW",
     price: 172,
+    original_price: 190,
+    volume_ml: 125,
+    gender: "UNISEX",
+    fragrance_family: "Citrus Woody",
+    concentration: "EDT",
+    stock: 24,
     sizes: [
       { label: "1.7 FL. OZ.", price: 138 },
       { label: "4.2 FL. OZ.", price: 172 },
@@ -79,10 +97,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "abir-crush-absolu",
+    backendId: 2,
     name: "ABIR VELVET CRUSH ABSOLU",
+    brand: "ABIR",
     subtitle: "AMBERY · INTENSE",
     category: "FRAGRANCE",
     price: 195,
+    volume_ml: 100,
+    gender: "WOMEN",
+    fragrance_family: "Ambery Floral",
+    concentration: "EDP",
+    stock: 18,
     sizes: [
       { label: "1.7 FL. OZ.", price: 162 },
       { label: "3.4 FL. OZ.", price: 195 },
@@ -105,10 +130,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "abir-velvet",
+    backendId: 3,
     name: "ABIR VELVET",
+    brand: "ABIR",
     subtitle: "EAU DE PARFUM SPRAY",
     category: "FRAGRANCE",
     price: 185,
+    volume_ml: 100,
+    gender: "WOMEN",
+    fragrance_family: "Floral Chypre",
+    concentration: "EDP",
+    stock: 30,
     sizes: [
       { label: "1.7 FL. OZ.", price: 145 },
       { label: "3.4 FL. OZ.", price: 185 },
@@ -131,10 +163,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "aura-splendide",
+    backendId: 4,
     name: "AURA D’ABIR SPLENDIDE",
+    brand: "ABIR",
     subtitle: "EAU DE PARFUM SPRAY",
     category: "FRAGRANCE",
     price: 178,
+    volume_ml: 100,
+    gender: "WOMEN",
+    fragrance_family: "Floral Fruity",
+    concentration: "EDP",
+    stock: 21,
     sizes: [
       { label: "1.7 FL. OZ.", price: 142 },
       { label: "3.4 FL. OZ.", price: 178 },
@@ -156,10 +195,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "noir-de-abir",
+    backendId: 5,
     name: "NOIR DE ABIR",
+    brand: "ABIR",
     subtitle: "EAU DE PARFUM SPRAY",
     category: "FRAGRANCE",
     price: 165,
+    volume_ml: 100,
+    gender: "MEN",
+    fragrance_family: "Woody Aromatic",
+    concentration: "EDP",
+    stock: 27,
     sizes: [
       { label: "1.7 FL. OZ.", price: 135 },
       { label: "3.4 FL. OZ.", price: 165 },
@@ -182,11 +228,19 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "abir-no-1-edp",
+    backendId: 6,
     name: "ABIR N°1",
+    brand: "ABIR",
     subtitle: "EAU DE PARFUM SPRAY",
     category: "FRAGRANCE",
     badge: "LIMITED EDITION",
     price: 190,
+    original_price: 210,
+    volume_ml: 100,
+    gender: "WOMEN",
+    fragrance_family: "Floral Aldehyde",
+    concentration: "EDP",
+    stock: 14,
     sizes: [
       { label: "1.7 FL. OZ.", price: 152 },
       { label: "3.4 FL. OZ.", price: 190 },
@@ -211,11 +265,19 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "noir-exclusif-coffret",
+    backendId: 7,
     name: "NOIR DE ABIR L’EXCLUSIF LE COFFRET",
+    brand: "ABIR",
     subtitle: "LIMITED-EDITION DUO PRESENTATION BOX",
     category: "HOLIDAY SETS",
     badge: "LIMITED EDITION",
     price: 395,
+    original_price: 430,
+    volume_ml: 200,
+    gender: "MEN",
+    fragrance_family: "Woody Oud",
+    concentration: "PARFUM",
+    stock: 7,
     sizes: [{ label: "DUO COFFRET (2 × 3.4 FL. OZ.)", price: 395 }],
     silhouette: "gift-coffret",
     studioImage: "/images/editorial/noir-exclusif-coffret-editorial.png",
@@ -237,10 +299,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "noir-de-abir-exclusif",
+    backendId: 8,
     name: "NOIR DE ABIR L’EXCLUSIF",
+    brand: "ABIR",
     subtitle: "PARFUM EXTRAIT SPRAY",
     category: "OUD & EXTRAITS",
     price: 275,
+    volume_ml: 100,
+    gender: "MEN",
+    fragrance_family: "Smoked Oud",
+    concentration: "PARFUM",
+    stock: 11,
     sizes: [
       { label: "2.0 FL. OZ.", price: 225 },
       { label: "3.4 FL. OZ.", price: 275 },
@@ -265,10 +334,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "oud-royal-extrait",
+    backendId: 9,
     name: "ABIR OUD ROYAL",
+    brand: "ABIR",
     subtitle: "EXTRAIT DE PARFUM · ASSAM & GRASSE",
     category: "OUD & EXTRAITS",
     price: 295,
+    volume_ml: 100,
+    gender: "UNISEX",
+    fragrance_family: "Oriental Oud",
+    concentration: "PARFUM",
+    stock: 9,
     sizes: [
       { label: "1.7 FL. OZ.", price: 240 },
       { label: "3.4 FL. OZ.", price: 295 },
@@ -290,10 +366,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "hojari-sacred",
+    backendId: 10,
     name: "HOJARI SACRED EXTRAIT",
+    brand: "ABIR",
     subtitle: "BOSWELLIA SACRA · DHOFAR RESERVE",
     category: "OUD & EXTRAITS",
     price: 260,
+    volume_ml: 100,
+    gender: "UNISEX",
+    fragrance_family: "Resinous Amber",
+    concentration: "PARFUM",
+    stock: 15,
     sizes: [
       { label: "1.7 FL. OZ.", price: 215 },
       { label: "3.4 FL. OZ.", price: 260 },
@@ -315,10 +398,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "twist-and-spray-set",
+    backendId: 11,
     name: "ABIR TWIST & SPRAY SET",
+    brand: "ABIR",
     subtitle: "3.4 FL. OZ. EAU DE PARFUM & PURSE SPRAY",
     category: "HOLIDAY SETS",
     price: 228,
+    volume_ml: 120,
+    gender: "WOMEN",
+    fragrance_family: "Floral Aldehyde",
+    concentration: "EDP",
+    stock: 16,
     sizes: [{ label: "GIFT SET (3.4 + 0.7 FL. OZ.)", price: 228 }],
     silhouette: "crush-box",
     liquidColor: "#E5C97B",
@@ -337,10 +427,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "bougie-dhiver",
+    backendId: 12,
     name: "ABIR BOUGIE D’HIVER",
+    brand: "ABIR",
     subtitle: "SCENTED PORCELAIN CANDLE · 280G",
     category: "HOME & CANDLES",
     price: 98,
+    volume_ml: 280,
+    gender: "UNISEX",
+    fragrance_family: "Woody Smoke",
+    concentration: "EDC",
+    stock: 32,
     sizes: [{ label: "280G / 65 HR BURN", price: 98 }],
     silhouette: "candle-vessel",
     liquidColor: "#F2EFE9",
@@ -359,10 +456,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "discovery-wardrobe",
+    backendId: 13,
     name: "ABIR COFFRET DÉCOUVERTE",
+    brand: "ABIR",
     subtitle: "5 × 10 ML SIGNATURE FRAGRANCE WARDROBE",
     category: "HOLIDAY SETS",
     price: 160,
+    volume_ml: 50,
+    gender: "UNISEX",
+    fragrance_family: "Discovery Set",
+    concentration: "EDP",
+    stock: 22,
     sizes: [{ label: "5 × 10 ML MINIATURE SET", price: 160 }],
     silhouette: "gift-coffret",
     liquidColor: "#E3C37A",
@@ -381,10 +485,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "bakhoor-amber-candle",
+    backendId: 14,
     name: "AMBRE & BAKHOOR CANDLE",
+    brand: "ABIR",
     subtitle: "ARTISANAL HOME VESSEL · 300G",
     category: "HOME & CANDLES",
     price: 112,
+    volume_ml: 300,
+    gender: "UNISEX",
+    fragrance_family: "Ambery Incense",
+    concentration: "EDC",
+    stock: 19,
     sizes: [{ label: "300G / 70 HR BURN", price: 112 }],
     silhouette: "candle-vessel",
     liquidColor: "#141414",
@@ -403,10 +514,17 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "mist-cachemire",
+    backendId: 15,
     name: "BRUME DE CACHEMIRE",
+    brand: "ABIR",
     subtitle: "LINEN & ROOM PERFUME MIST · 150 ML",
     category: "HOME & CANDLES",
     price: 84,
+    volume_ml: 150,
+    gender: "UNISEX",
+    fragrance_family: "Musk Floral",
+    concentration: "EDC",
+    stock: 25,
     sizes: [{ label: "5.0 FL. OZ.", price: 84 }],
     silhouette: "tall-eaux",
     liquidColor: "#E5E2DC",
@@ -425,11 +543,19 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "duo-coffret-noir-n1",
+    backendId: 16,
     name: "LE COFFRET N°1 & NOIR",
+    brand: "ABIR",
     subtitle: "HIS & HERS HOLIDAY COLLECTOR SET",
     category: "HOLIDAY SETS",
     badge: "LIMITED EDITION",
     price: 335,
+    original_price: 355,
+    volume_ml: 200,
+    gender: "UNISEX",
+    fragrance_family: "Floral & Woody Duo",
+    concentration: "EDP",
+    stock: 8,
     sizes: [{ label: "2 × 3.4 FL. OZ. GIFT BOX", price: 335 }],
     silhouette: "gift-coffret",
     liquidColor: "#DFBE68",

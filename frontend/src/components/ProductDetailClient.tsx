@@ -9,6 +9,7 @@ import { AbirHeader } from "@/components/AbirHeader";
 import { AbirFooter } from "@/components/AbirFooter";
 import { AbirOverlays } from "@/components/AbirOverlays";
 import { EditorialSnowScene, StudioFlaconSvg } from "@/components/AbirVisuals";
+import { ScrollReveal } from "@/components/ScrollMotion";
 import { useCart } from "@/context/CartContext";
 
 interface ProductDetailClientProps {
@@ -38,6 +39,7 @@ export function ProductDetailClient({ product, related }: ProductDetailClientPro
     addItem({
       key: `${product.id}-${selectedSize.label}-${engraving}`,
       id: product.id,
+      backendProductId: product.backendId,
       name: product.name,
       subtitle: `${selectedSize.label} · ${product.subtitle}`,
       price: selectedSize.price,
@@ -137,8 +139,36 @@ export function ProductDetailClient({ product, related }: ProductDetailClientPro
             <p className="text-xs uppercase tracking-[0.14em] text-[#666666]">
               {product.subtitle}
             </p>
-            <div className="text-xl font-medium pt-2 tabular-nums">
-              ${selectedSize.price}
+            <div className="flex items-baseline gap-3 pt-2">
+              <div className="text-xl font-medium tabular-nums">
+                ${selectedSize.price}
+              </div>
+              {product.original_price != null && product.original_price > selectedSize.price && (
+                <div className="text-sm text-[#8A8A8A] line-through tabular-nums">
+                  ${product.original_price}
+                </div>
+              )}
+              <span className="ml-auto text-[10px] uppercase tracking-[0.16em] text-[#555555]">
+                {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-3 text-[10px] uppercase tracking-[0.16em] text-[#555555]">
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.brand}
+              </span>
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.gender}
+              </span>
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.concentration}
+              </span>
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.fragrance_family}
+              </span>
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.volume_ml} ML
+              </span>
             </div>
           </div>
 
@@ -283,44 +313,47 @@ export function ProductDetailClient({ product, related }: ProductDetailClientPro
 
       {/* Related Creations */}
       <section className="max-w-[1440px] mx-auto px-6 sm:px-12 pb-20 space-y-8 border-t border-[#EAEAEA] pt-14">
-        <h2 className="text-center text-xl uppercase tracking-[0.16em] font-light">
-          More From The Holiday Selection
-        </h2>
+        <ScrollReveal variant="fade-up">
+          <h2 className="text-center text-xl uppercase tracking-[0.16em] font-light">
+            More From The Holiday Selection
+          </h2>
+        </ScrollReveal>
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-          {related.map((rel) => (
-            <Link
-              key={rel.id}
-              href={`/product/${rel.id}`}
-              className="group bg-[#F6F6F6] border border-[#F0F0F0] flex flex-col justify-between hover:border-black transition overflow-hidden"
-            >
-              {rel.studioImage || rel.editorialImage ? (
-                <div className="relative aspect-[4/4.2] w-full overflow-hidden bg-[#EFEFEF]">
-                  <Image
-                    src={rel.studioImage ?? rel.editorialImage ?? ""}
-                    alt={rel.name}
-                    fill
-                    sizes="(max-width: 768px) 50vw, 25vw"
-                    className="object-cover object-center group-hover:scale-105 transition-transform"
-                  />
+          {related.map((rel, idx) => (
+            <ScrollReveal key={rel.id} variant="fade-up" delayMs={idx * 90} className="h-full">
+              <Link
+                href={`/product/${rel.id}`}
+                className="group h-full bg-[#F6F6F6] border border-[#F0F0F0] flex flex-col justify-between hover:border-black transition overflow-hidden"
+              >
+                {rel.studioImage || rel.editorialImage ? (
+                  <div className="relative aspect-[4/4.2] w-full overflow-hidden bg-[#EFEFEF]">
+                    <Image
+                      src={rel.studioImage ?? rel.editorialImage ?? ""}
+                      alt={rel.name}
+                      fill
+                      sizes="(max-width: 768px) 50vw, 25vw"
+                      className="object-cover object-center group-hover:scale-105 transition-transform"
+                    />
+                  </div>
+                ) : (
+                  <div className="py-6 flex justify-center">
+                    <StudioFlaconSvg
+                      silhouette={rel.silhouette}
+                      name={rel.name}
+                      liquidColor={rel.liquidColor}
+                      accentColor={rel.accentColor}
+                      className="w-36 h-44 group-hover:scale-105 transition-transform"
+                    />
+                  </div>
+                )}
+                <div className="p-5 bg-white">
+                  <div className="text-xs font-semibold uppercase tracking-wider">
+                    {rel.name}
+                  </div>
+                  <div className="text-[11px] text-[#666666] mt-0.5">${rel.price}</div>
                 </div>
-              ) : (
-                <div className="py-6 flex justify-center">
-                  <StudioFlaconSvg
-                    silhouette={rel.silhouette}
-                    name={rel.name}
-                    liquidColor={rel.liquidColor}
-                    accentColor={rel.accentColor}
-                    className="w-36 h-44 group-hover:scale-105 transition-transform"
-                  />
-                </div>
-              )}
-              <div className="p-5 bg-white">
-                <div className="text-xs font-semibold uppercase tracking-wider">
-                  {rel.name}
-                </div>
-                <div className="text-[11px] text-[#666666] mt-0.5">${rel.price}</div>
-              </div>
-            </Link>
+              </Link>
+            </ScrollReveal>
           ))}
         </div>
       </section>
