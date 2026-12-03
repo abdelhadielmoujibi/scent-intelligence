@@ -14,3 +14,4 @@ media/
 .DS_Store
 .idea/
 .vscode/
+.\model\dataSet

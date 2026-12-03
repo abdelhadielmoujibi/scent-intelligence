@@ -48,12 +48,15 @@ class SessionEvent(models.Model):
         CHECKOUT_STARTED = "CHECKOUT_STARTED", "Checkout started"
         PURCHASE_COMPLETED = "PURCHASE_COMPLETED", "Purchase completed"
     class PageType(models.TextChoices):
+        HOME = "HOME", "Home"
+        SEARCH = "SEARCH", "Search"
         ADMINISTRATIVE = "ADMINISTRATIVE", "Administrative"
         INFORMATIONAL = "INFORMATIONAL", "Informational"
         PRODUCT = "PRODUCT", "Product"
         CATEGORY = "CATEGORY", "Category"
         CART = "CART", "Cart"
         CHECKOUT = "CHECKOUT", "Checkout"
+        ACCOUNT = "ACCOUNT", "Account"
         OTHER = "OTHER", "Other"
     session = models.ForeignKey(ShoppingSession, on_delete=models.CASCADE, related_name="events")
     product = models.ForeignKey("catalog.Product", null=True, blank=True, on_delete=models.SET_NULL)

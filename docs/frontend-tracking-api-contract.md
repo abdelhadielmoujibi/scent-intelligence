@@ -57,7 +57,7 @@ Common request:
 }
 ```
 
-`product` is optional and, when supplied, must be the numeric primary key from `GET /products/`. Until the frontend catalog is connected to backend product IDs, omit it. `page_path` must be a relative internal path with no query string. The target route taxonomy is `HOME`, `CATEGORY`, `PRODUCT`, `SEARCH`, `CART`, `CHECKOUT`, `ACCOUNT`, and `OTHER`. The backend must add these choices; legacy `ADMINISTRATIVE` and `INFORMATIONAL` categories may remain for the existing candidate features.
+`product` is optional and, when supplied, must be the numeric primary key from `GET /products/`. Until the frontend catalog is connected to backend product IDs, omit it. `page_path` must be a relative internal path with no query string. The route taxonomy is `HOME`, `CATEGORY`, `PRODUCT`, `SEARCH`, `CART`, `CHECKOUT`, `ACCOUNT`, and `OTHER`; legacy `ADMINISTRATIVE` and `INFORMATIONAL` categories remain supported for existing candidate features.
 
 Supported event types:
 
@@ -99,7 +99,7 @@ If a session ends without checkout, call `POST /tracking/sessions/{id}/end/`:
 { "session_token": "opaque-session-token" }
 ```
 
-This closes the session and sets `revenue: false` if the outcome is still unknown. It is safe to omit this call when the browser closes unexpectedly; such sessions retain a null outcome and should not be labeled as non-purchases in training data.
+This closes the session and sets `revenue: false` if the outcome is still unknown. For sessions abandoned by closing the browser, backend rate calculations treat them as completed after `TRACKING_SESSION_TIMEOUT_MINUTES` of inactivity (30 minutes by default). Compose runs a cleanup worker every 60 seconds to materialize `ended_at` and `revenue: false` for training labels. Outside Compose, schedule `python manage.py close_inactive_sessions` periodically.
 
 ## 4. Inspect candidate features (debug/admin integration)
 
@@ -109,7 +109,9 @@ Send `X-Session-Token: <opaque-session-token>` for guest sessions. An authentica
 
 ```json
 {
-  "feature_contract_version": "candidate-v1",
+  "feature_contract_version": "candidate-v2",
+  "prediction_as_of": "2026-12-02T12:01:31Z",
+  "feature_order": ["Administrative", "Administrative_Duration", "Informational", "Informational_Duration", "ProductRelated", "ProductRelated_Duration", "BounceRates", "ExitRates", "PageValues", "SpecialDay", "Month", "OperatingSystems", "Browser", "Region", "TrafficType", "VisitorType", "Weekend", "SessionDurationSeconds", "SearchCount", "AddToCartCount", "RemoveFromCartCount", "CheckoutStartedCount", "PageViewCount"],
   "features": {
     "Administrative": 0,
     "Administrative_Duration": 0,
@@ -117,9 +119,9 @@ Send `X-Session-Token: <opaque-session-token>` for guest sessions. An authentica
     "Informational_Duration": 14,
     "ProductRelated": 2,
     "ProductRelated_Duration": 38,
-    "BounceRates": null,
-    "ExitRates": null,
-    "PageValues": null,
+    "BounceRates": 0.2,
+    "ExitRates": 0.35,
+    "PageValues": 3.0,
     "SpecialDay": 0.0,
     "Month": "December",
     "OperatingSystems": "Windows",
@@ -137,21 +139,17 @@ Send `X-Session-Token: <opaque-session-token>` for guest sessions. An authentica
     "SinglePageSessionProxy": false,
     "ExitPageType": "PRODUCT"
   },
-  "unavailable_features": {
-    "BounceRates": "Needs historical page-level bounce rates; single-page session proxy is supplied separately.",
-    "ExitRates": "Needs historical per-page exit denominators; last page type is supplied separately.",
-    "PageValues": "Needs historical page-value attribution; it cannot use this session's future purchase outcome."
-  },
+  "unavailable_features": {},
   "observed_outcome": null,
   "prediction": { "class": null, "probability": null, "model_version": null }
 }
 ```
 
-Zeros mean the session has page telemetry and no views/duration in that category. `null` plus `unavailable_features` means the value cannot currently be measured. `observed_outcome` is the later ground truth and must never be passed to a live prediction as an input. `prediction` remains null until a trained model is integrated. The frontend normally does not need to call this endpoint.
+Zeros mean the session has page telemetry and no views/duration in that category. `null` plus `unavailable_features` means a rate denominator or required event data is not available yet. `feature_order` lists the only values to pass to inference; diagnostic fields such as `ExitPageType` and `SinglePageSessionProxy` are excluded. `observed_outcome` is ground truth and must never be passed to a live prediction as an input. `prediction` remains null until a trained model is integrated. The frontend normally does not need to call this endpoint.
 
 ## Feature formulas and ownership
 
-These definitions are Scent Intelligence proxies, not the original UCI calculations. Frontend sends raw observations; backend owns aggregation and configuration. The model must train and infer with these same definitions.
+These definitions are Scent Intelligence proxies, not the original UCI calculations. Frontend sends raw observations; backend owns aggregation and configuration. The model must train and infer with these same definitions. The backend feature builder returns `candidate-v2`, `prediction_as_of`, and `feature_order`; inference should receive only those ordered keys. `ExitPageType` and `SinglePageSessionProxy` are diagnostic fields, not model inputs.
 
 ### BounceRates
 
@@ -220,4 +218,4 @@ The backend owns this initial configurable mapping; frontend must never send val
 
 `SpecialDay` is a proximity score: `1.0` on a configured special date, declining linearly to `0.0` at the edge of `SPECIAL_DAY_WINDOW_DAYS`. Black Friday (the day after the fourth Thursday of November) is included automatically. Add other dates through `SPECIAL_DAY_DATES` in `.env` if needed.
 
-The formulas above are candidate-v2 and still require backend implementation and ML approval. There is no configured model artifact yet. Preserve model feature names and numeric types, but do not assume an existing model accepts these proxy values; retrain and evaluate with the same calculations and missing-value handling before enabling inference. Any feature changes require a new contract/model version.
+The formulas above are candidate-v2 and are implemented in the backend feature builder. There is no configured model artifact yet. Preserve model feature names and numeric types, but do not assume an existing model accepts these proxy values; retrain and evaluate with the same calculations and missing-value handling before enabling inference. Any feature changes require a new contract/model version.

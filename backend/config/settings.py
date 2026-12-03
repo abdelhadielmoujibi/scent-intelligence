@@ -12,6 +12,18 @@ ALLOWED_HOSTS = env.list("ALLOWED_HOSTS", default=["localhost", "127.0.0.1"])
 CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localhost:3000", "http://127.0.0.1:3000"])
 SPECIAL_DAY_DATES = env.list("SPECIAL_DAY_DATES", default=[])
 SPECIAL_DAY_WINDOW_DAYS = env.int("SPECIAL_DAY_WINDOW_DAYS", default=10)
+TRACKING_SESSION_TIMEOUT_MINUTES = env.int("TRACKING_SESSION_TIMEOUT_MINUTES", default=30)
+# Backend-owned candidate-v2 PageValues proxy scores. Keep the mapping versioned
+# with the feature contract and retrain the model if these values change.
+PAGE_VALUE_MAP = {
+    "HOME": 0.2,
+    "CATEGORY": 1.0,
+    "PRODUCT": 3.0,
+    "SEARCH": 1.5,
+    "CART": 4.0,
+    "CHECKOUT": 5.0,
+    "ACCOUNT": 0.5,
+}
 
 INSTALLED_APPS = [
     "config.admin.ScentAdminConfig", "django.contrib.auth", "django.contrib.contenttypes",
