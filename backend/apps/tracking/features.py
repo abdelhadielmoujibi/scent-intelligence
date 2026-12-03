@@ -20,6 +20,14 @@ PAGE_GROUPS = {
     "PRODUCT": {SessionEvent.PageType.PRODUCT, SessionEvent.PageType.CATEGORY},
 }
 MEANINGFUL_INTERACTIONS = {
+    SessionEvent.EventType.CATEGORY_VIEW,
+    SessionEvent.EventType.SEARCH,
+    SessionEvent.EventType.ADD_TO_CART,
+    SessionEvent.EventType.REMOVE_FROM_CART,
+    SessionEvent.EventType.CHECKOUT_STARTED,
+}
+PAGE_VALUE_SURFACE_EVENTS = {
+    SessionEvent.EventType.CATEGORY_VIEW,
     SessionEvent.EventType.SEARCH,
     SessionEvent.EventType.ADD_TO_CART,
     SessionEvent.EventType.REMOVE_FROM_CART,
@@ -228,6 +236,14 @@ def build_session_features(session, as_of=None):
 
     last_page_type = page_views[-1]["page_type"] if ended and page_views else None
     current_page_types = {e["page_type"] for e in page_views if e["page_type"]}
+    # The current storefront renders search and cart as overlays and category
+    # selection as an in-page filter. Their typed events represent those
+    # visited surfaces even though they do not navigate to a new route.
+    current_page_types.update(
+        event["page_type"]
+        for event in events
+        if event["event_type"] in PAGE_VALUE_SURFACE_EVENTS and event["page_type"]
+    )
     page_value_map = getattr(settings, "PAGE_VALUE_MAP", {})
     mapped_values = [page_value_map[page_type] for page_type in current_page_types if page_type in page_value_map]
     page_value = sum(mapped_values) / len(mapped_values) if mapped_values else None
