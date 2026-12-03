@@ -26,6 +26,7 @@ services:
     volumes:
       - ./backend:/app
       - ./backend/media:/app/media
+      - ./model:/ml-model:ro
     ports:
       - "8000:8000"
     env_file:
@@ -33,6 +34,7 @@ services:
     environment:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1},web
       DJANGO_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD}
+      ML_MODEL_PATH: /ml-model/xgboost/tracker_compatible_model.pkl
     depends_on:
       db:
         condition: service_healthy
@@ -63,6 +65,8 @@ services:
     restart: unless-stopped
     ports:
       - "3000:3000"
+    volumes:
+      - ./frontend/public/images/products:/app/public/images/products:ro
     environment:
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api}
       BACKEND_API_URL: http://web:8000

@@ -109,9 +109,9 @@ Send `X-Session-Token: <opaque-session-token>` for guest sessions. An authentica
 
 ```json
 {
-  "feature_contract_version": "candidate-v2",
+  "feature_contract_version": "store-session-v1",
   "prediction_as_of": "2026-12-02T12:01:31Z",
-  "feature_order": ["Administrative", "Administrative_Duration", "Informational", "Informational_Duration", "ProductRelated", "ProductRelated_Duration", "BounceRates", "ExitRates", "PageValues", "SpecialDay", "Month", "OperatingSystems", "Browser", "Region", "TrafficType", "VisitorType", "Weekend", "SessionDurationSeconds", "SearchCount", "AddToCartCount", "RemoveFromCartCount", "CheckoutStartedCount", "PageViewCount"],
+  "feature_order": ["Administrative", "Administrative_Duration", "Informational", "Informational_Duration", "ProductRelated", "ProductRelated_Duration", "BounceRates", "ExitRates", "Month", "VisitorType", "Weekend"],
   "features": {
     "Administrative": 0,
     "Administrative_Duration": 0,
@@ -140,16 +140,17 @@ Send `X-Session-Token: <opaque-session-token>` for guest sessions. An authentica
     "ExitPageType": "PRODUCT"
   },
   "unavailable_features": {},
+  "prediction_readiness": {"ready": false, "state": "WAITING_FOR_SESSION_DATA", "detail": "End the session and record its page durations before predicting.", "missing_features": [], "reasons": {}},
   "observed_outcome": null,
   "prediction": { "class": null, "probability": null, "model_version": null }
 }
 ```
 
-Zeros mean the session has page telemetry and no views/duration in that category. `null` plus `unavailable_features` means a rate denominator or required event data is not available yet. `feature_order` lists the only values to pass to inference; diagnostic fields such as `ExitPageType` and `SinglePageSessionProxy` are excluded. `observed_outcome` is ground truth and must never be passed to a live prediction as an input. `prediction` remains null until a trained model is integrated. The frontend normally does not need to call this endpoint.
+Zeros mean the session has page telemetry and no views/duration in that category. `null` plus `unavailable_features` means a rate denominator or required event data is not available yet. `feature_order` lists the exact `store-session-v1` inputs; other returned values are diagnostic only. `observed_outcome` is ground truth and must never be passed to a live prediction as an input. The frontend normally does not need to call this endpoint.
 
 ## Feature formulas and ownership
 
-These definitions are Scent Intelligence proxies, not the original UCI calculations. Frontend sends raw observations; backend owns aggregation and configuration. The model must train and infer with these same definitions. The backend feature builder returns `candidate-v2`, `prediction_as_of`, and `feature_order`; inference should receive only those ordered keys. `ExitPageType` and `SinglePageSessionProxy` are diagnostic fields, not model inputs.
+These definitions are Scent Intelligence calculations over the events this store collects; some (notably rates) approximate the source dataset's definitions. Frontend sends raw observations; backend owns aggregation. Inference uses only the ordered 11 `store-session-v1` keys. `PageValues`, `SpecialDay`, device/browser labels, region, traffic source, and interaction totals remain diagnostic or collection data and are not model inputs. `ExitPageType` and `SinglePageSessionProxy` are diagnostic fields.
 
 ### BounceRates
 
@@ -159,7 +160,7 @@ For a live prediction, use earlier completed sessions only. For the current sess
 
 `BounceRates = earlier bounced sessions with this landing page type / earlier completed sessions with this landing page type`
 
-Leave it `null` when the denominator is zero. Do not use the current session's eventual bounce label as an input to its own live prediction.
+Leave it `null` until at least `TRACKING_MIN_BOUNCE_RATE_SESSIONS` prior completed sessions share the landing page type (default 10). Do not use the current session's eventual bounce label as an input to its own live prediction.
 
 ### ExitRates
 
@@ -167,7 +168,7 @@ An exit is the last `PAGE_VIEW` in a completed session. For each distinct page t
 
 `page type exit rate = earlier completed sessions whose last page has this type / earlier PAGE_VIEW events with this type`
 
-`ExitRates` is the unweighted average of those page-type rates. Use only sessions completed before the current prediction time; exclude the current session and future events. If none of the viewed page types has a nonzero denominator, return `null`. This measures exits after browsing and is separate from the bounce definition.
+`ExitRates` is the unweighted average of those page-type rates. Use only sessions completed before the current prediction time; exclude the current session and future events. Include only page types with at least `TRACKING_MIN_EXIT_RATE_PAGE_VIEWS` prior views (default 10); if no viewed page type meets that threshold, return `null`. This measures exits after browsing and is separate from the bounce definition.
 
 ### PageValues
 
@@ -199,7 +200,7 @@ The backend owns this initial configurable mapping; frontend must never send val
 - Add the canonical page types and preserve route/event timestamps. Store a backend-owned configurable PageValues mapping.
 - Define session completion consistently (explicit end plus an inactivity timeout); incomplete sessions must not be labeled non-purchases or included in completed-session rate denominators.
 - At prediction time, calculate BounceRates and ExitRates only from earlier completed application sessions and PageValues only from the current session's observed page types/surface events to date.
-- Return `null` for unavailable denominators and ensure the training pipeline uses the same missing-value handling as inference.
+- Return `null` below the configured minimum denominators. The feature endpoint also reports `prediction_readiness`; the admin should wait until it is ready before requesting inference.
 - Keep `revenue`, purchase outcome, final exit page, and future events out of live model input. Retrain and evaluate the model on application-derived features before enabling inference.
 
 ## Other candidate features and collection responsibility
@@ -218,4 +219,4 @@ The backend owns this initial configurable mapping; frontend must never send val
 
 `SpecialDay` is a proximity score: `1.0` on a configured special date, declining linearly to `0.0` at the edge of `SPECIAL_DAY_WINDOW_DAYS`. Black Friday (the day after the fourth Thursday of November) is included automatically. Add other dates through `SPECIAL_DAY_DATES` in `.env` if needed.
 
-The formulas above are candidate-v2 and are implemented in the backend feature builder. There is no configured model artifact yet. Preserve model feature names and numeric types, but do not assume an existing model accepts these proxy values; retrain and evaluate with the same calculations and missing-value handling before enabling inference. Any feature changes require a new contract/model version.
+The backend feature builder implements `store-session-v1`; its inference artifact is `model/xgboost/tracker_compatible_model.pkl`, reproducibly trained by `model/xgboost/train_tracker_model.py`. It uses the UCI source dataset's original class balance and excludes features whose meanings or encodings do not match the store's observations. `POST /predictions/sessions/{id}/predict/` returns `409` with `WAITING_FOR_SESSION_DATA`, `WAITING_FOR_HISTORY`, or `INCOMPLETE_SESSION_DATA` when scoring is premature. The admin reads readiness from the feature endpoint and disables Predict until ready. Any feature change requires a new contract/model version and evaluation.

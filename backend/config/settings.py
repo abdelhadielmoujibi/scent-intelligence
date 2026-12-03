@@ -13,8 +13,11 @@ CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=["http://localho
 SPECIAL_DAY_DATES = env.list("SPECIAL_DAY_DATES", default=[])
 SPECIAL_DAY_WINDOW_DAYS = env.int("SPECIAL_DAY_WINDOW_DAYS", default=10)
 TRACKING_SESSION_TIMEOUT_MINUTES = env.int("TRACKING_SESSION_TIMEOUT_MINUTES", default=30)
-# Backend-owned candidate-v2 PageValues proxy scores. Keep the mapping versioned
-# with the feature contract and retrain the model if these values change.
+TRACKING_MIN_BOUNCE_RATE_SESSIONS = env.int("TRACKING_MIN_BOUNCE_RATE_SESSIONS", default=10)
+TRACKING_MIN_EXIT_RATE_PAGE_VIEWS = env.int("TRACKING_MIN_EXIT_RATE_PAGE_VIEWS", default=10)
+# Set this to the artifact trained for the store-session-v1 feature contract.
+ML_MODEL_PATH = env("ML_MODEL_PATH", default=str(BASE_DIR.parent / "model" / "xgboost" / "tracker_compatible_model.pkl"))
+# Retained only as a diagnostic feature; it is excluded from store-session-v1 inference.
 PAGE_VALUE_MAP = {
     "HOME": 0.2,
     "CATEGORY": 1.0,

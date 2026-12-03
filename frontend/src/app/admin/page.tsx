@@ -57,8 +57,8 @@ interface ApiSession {
   visitor_type: string;
   browser?: string;
   operating_system?: string;
-  traffic_type?: number;
-  region?: number;
+  traffic_type?: string;
+  region?: string;
   revenue?: boolean | null;
   predicted_purchase?: boolean | null;
   purchase_probability?: number | null;
@@ -76,23 +76,66 @@ interface ApiPredictionRow {
   predicted_purchase: boolean | null;
   purchase_probability: number | null;
   model_version: string | null;
+  suggested_strategy?: {
+    code: string;
+    label: string;
+    detail: string;
+  };
 }
 
 interface ApiModelMetrics {
+  model?: {
+    available: boolean;
+    version: string | null;
+    model_type: string | null;
+    feature_names: string[];
+    training_metrics: {
+      accuracy: number;
+      precision: number;
+      recall: number;
+      f1: number;
+      specificity: number;
+      log_loss: number;
+      threshold: number;
+      validation_log_loss: number;
+      test_sessions: number;
+      test_purchase_rate: number;
+      confusion_matrix: Record<string, number>;
+    };
+    max_depth?: number;
+    n_estimators?: number;
+    decision_threshold?: number;
+    input_contract_notes?: string[];
+    error?: string;
+  };
+  sessions_total?: number;
   sessions_with_known_outcome: number;
+  sessions_with_prediction?: number;
   sessions_with_prediction_and_outcome: number;
   accuracy: number | null;
+  precision?: number | null;
+  recall?: number | null;
+  f1?: number | null;
+  specificity?: number | null;
   mean_purchase_probability: number | null;
+  confusion_matrix?: Record<string, number>;
 }
 
 interface SessionFeatureContract {
   feature_contract_version: string;
   features: Record<string, string | number | boolean | null>;
-  unavailable_features?: string[];
-  observed_outcome?: { revenue: boolean | null };
+  unavailable_features?: Record<string, string>;
+  prediction_readiness?: {
+    ready: boolean;
+    state: string;
+    detail: string;
+    missing_features: string[];
+    reasons?: Record<string, string>;
+  };
+  observed_outcome?: boolean | null;
   prediction?: {
-    predicted_purchase: boolean | null;
-    purchase_probability: number | null;
+    class: boolean | null;
+    probability: number | null;
     model_version: string | null;
   };
 }
@@ -154,6 +197,7 @@ export default function AdminDashboardPage() {
     sessionId: number;
     data: SessionFeatureContract;
   } | null>(null);
+  const [sessionReadiness, setSessionReadiness] = useState<Record<number, NonNullable<SessionFeatureContract["prediction_readiness"]>>>({});
 
   const authHeaders = useCallback((): HeadersInit => {
     const headers: Record<string, string> = { "Content-Type": "application/json" };
@@ -368,9 +412,12 @@ export default function AdminDashboardPage() {
     if (res.ok) {
       const data = (await res.json()) as SessionFeatureContract;
       setSelectedFeatures({ sessionId, data });
+      if (data.prediction_readiness) {
+        setSessionReadiness((current) => ({ ...current, [sessionId]: data.prediction_readiness! }));
+      }
     } else {
       const err = await res.json().catch(() => ({}));
-      setErrorMsg(err?.detail || `Failed to load 17-feature vector for session #${sessionId}.`);
+      setErrorMsg(err?.detail || `Failed to load session feature vector for session #${sessionId}.`);
     }
   };
 
@@ -384,12 +431,15 @@ export default function AdminDashboardPage() {
     const data = await res.json().catch(() => ({}));
     if (res.ok) {
       setBannerMsg(`Prediction computed for session #${sessionId}.`);
+      setSessionReadiness((current) => ({ ...current, [sessionId]: { ready: false, state: "PREDICTED", detail: "Prediction is stored. Inspect again to refresh readiness.", missing_features: [] } }));
       await fetchAllData();
     } else {
-      setErrorMsg(
-        data?.detail ||
-          `Backend responded ${res.status} for session #${sessionId} prediction.`
-      );
+      if (data?.readiness) setSessionReadiness((current) => ({ ...current, [sessionId]: data.readiness }));
+      if (["WAITING_FOR_HISTORY", "WAITING_FOR_SESSION_DATA", "INCOMPLETE_SESSION_DATA"].includes(data?.code)) {
+        setBannerMsg(data.detail || "Prediction is waiting for session data.");
+      } else {
+        setErrorMsg(data?.detail || `Backend responded ${res.status} for session #${sessionId} prediction.`);
+      }
     }
   };
 
@@ -533,8 +583,50 @@ export default function AdminDashboardPage() {
         {/* TAB 1: ML INTELLIGENCE & SESSION FEATURES */}
         {activeTab === "ml" && (
           <div className="space-y-10">
+            <div className="border border-[#E5E5E5] p-6 space-y-4">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#EFEFEF] pb-4">
+                <div>
+                  <h2 className="text-xs uppercase tracking-[0.2em] font-semibold">Purchase Intent Model</h2>
+                  <p className="text-[11px] text-[#767676] mt-1">Live artifact status and held-out training benchmark</p>
+                </div>
+                <span className={`px-2.5 py-1 text-[10px] uppercase tracking-[0.14em] border ${metrics?.model?.available ? "border-[#9BB7A4] text-[#315A3C] bg-[#F4F8F4]" : "border-[#D4D4D4] text-[#767676]"}`}>
+                  {metrics?.model?.available ? "Artifact loaded · compatible contract" : "Artifact unavailable"}
+                </span>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 text-xs">
+                <div><div className="text-[10px] uppercase tracking-[0.15em] text-[#767676]">Model version</div><div className="font-mono mt-1">{metrics?.model?.version || "—"}</div></div>
+                <div><div className="text-[10px] uppercase tracking-[0.15em] text-[#767676]">Model family</div><div className="mt-1">{metrics?.model?.model_type || "—"}</div></div>
+                <div><div className="text-[10px] uppercase tracking-[0.15em] text-[#767676]">Input features</div><div className="mt-1">{metrics?.model?.feature_names?.length ?? "—"} required</div></div>
+                <div><div className="text-[10px] uppercase tracking-[0.15em] text-[#767676]">Tree depth / count</div><div className="mt-1">{metrics?.model?.max_depth ?? "—"} / {metrics?.model?.n_estimators ?? "—"}</div></div>
+                <div><div className="text-[10px] uppercase tracking-[0.15em] text-[#767676]">Test accuracy / F1</div><div className="mt-1">{metrics?.model?.training_metrics?.accuracy != null ? `${(metrics.model.training_metrics.accuracy * 100).toFixed(1)}%` : "—"} / {metrics?.model?.training_metrics?.f1 != null ? `${(metrics.model.training_metrics.f1 * 100).toFixed(1)}%` : "—"}</div></div>
+                <div><div className="text-[10px] uppercase tracking-[0.15em] text-[#767676]">Test rows / purchase rate</div><div className="mt-1">{metrics?.model?.training_metrics?.test_sessions ?? "—"} / {metrics?.model?.training_metrics?.test_purchase_rate != null ? `${(metrics.model.training_metrics.test_purchase_rate * 100).toFixed(1)}%` : "—"}</div></div>
+              </div>
+              {metrics?.model?.feature_names?.length ? <div className="flex flex-wrap gap-1.5">{metrics.model.feature_names.map((name) => <span key={name} className="border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-1 text-[10px] font-mono">{name}</span>)}</div> : null}
+              <div className="text-[11px] text-[#767676]">
+                Held-out benchmark is from model training; live performance below uses only sessions with observed outcomes.
+              </div>
+              {metrics?.model?.decision_threshold != null && <div className="text-[11px] text-[#555555]">Purchase intent cutoff: {(metrics.model.decision_threshold * 100).toFixed(1)}% (selected on validation data)</div>}
+              {metrics?.model?.input_contract_notes?.map((note) => <div key={note} className="text-[11px] text-[#8A5B24]">• {note}</div>)}
+              {metrics?.model?.training_metrics && <div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-[#555555] pt-1">
+                {([ ["Precision", "precision"], ["Recall", "recall"], ["Specificity", "specificity"], ["Log loss", "log_loss"] ] as const).map(([label, key]) => {
+                  const value = metrics.model?.training_metrics?.[key];
+                  return <span key={key}>Training {label}: {value != null ? (key === "log_loss" ? value.toFixed(3) : `${(value * 100).toFixed(1)}%`) : "—"}</span>;
+                })}
+              </div>}
+              {metrics?.model?.training_metrics?.confusion_matrix && <div className="flex flex-wrap gap-4 text-[10px] text-[#555555]">{Object.entries(metrics.model.training_metrics.confusion_matrix).map(([label, count]) => <span key={label}>Test {label.replaceAll("_", " ")}: <strong>{count}</strong></span>)}</div>}
+              {metrics?.model?.error && <div className="text-xs text-[#8A3B32]">{metrics.model.error}</div>}
+            </div>
+
             {/* KPI Summary */}
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 space-y-2">
+                <div className="text-[10px] uppercase tracking-[0.2em] text-[#767676]">Tracked Sessions</div>
+                <div className="text-3xl font-light tabular-nums">{metrics?.sessions_total ?? sessions.length}</div>
+              </div>
+              <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 space-y-2">
+                <div className="text-[10px] uppercase tracking-[0.2em] text-[#767676]">Stored Predictions</div>
+                <div className="text-3xl font-light tabular-nums">{metrics?.sessions_with_prediction ?? predictions.length}</div>
+              </div>
               <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 space-y-2">
                 <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-[#767676]">
                   <span>Known Outcome Sessions</span>
@@ -577,6 +669,25 @@ export default function AdminDashboardPage() {
                 </div>
               </div>
             </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              {([ ["Live Precision", metrics?.precision], ["Live Recall", metrics?.recall], ["Live F1", metrics?.f1], ["Live Specificity", metrics?.specificity] ] as const).map(([label, value]) => (
+                <div key={label} className="border border-[#E5E5E5] p-5 space-y-2">
+                  <div className="text-[10px] uppercase tracking-[0.18em] text-[#767676]">{label}</div>
+                  <div className="text-2xl font-light tabular-nums">{value != null ? `${(value * 100).toFixed(1)}%` : "—"}</div>
+                </div>
+              ))}
+            </div>
+            {metrics?.confusion_matrix && (
+              <div className="border border-[#E5E5E5] p-5">
+                <h3 className="text-[10px] uppercase tracking-[0.18em] text-[#767676] mb-3">Live confusion matrix · actual rows / predicted columns</h3>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  {([["True negative", "true_negative"], ["False positive", "false_positive"], ["False negative", "false_negative"], ["True positive", "true_positive"]] as const).map(([label, key]) => (
+                    <div key={key} className="bg-[#FAFAFA] p-3"><div className="text-[#767676]">{label}</div><div className="text-lg tabular-nums mt-1">{metrics.confusion_matrix?.[key] ?? 0}</div></div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Live Client Session Telemetry Buffer */}
             <div className="border border-[#E5E5E5] p-6 space-y-4">
@@ -646,7 +757,7 @@ export default function AdminDashboardPage() {
             <div className="border border-[#E5E5E5] p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h2 className="text-xs uppercase tracking-[0.2em] font-semibold">
-                  Tracked Sessions &amp; 17-Feature Inspection ({sessions.length})
+                  Tracked Sessions &amp; Feature Inspection ({sessions.length})
                 </h2>
                 <span className="text-[11px] text-[#767676]">
                   Source: <code className="bg-[#F4F4F4] px-1">GET /api/tracking/sessions/</code> &amp;{" "}
@@ -684,10 +795,15 @@ export default function AdminDashboardPage() {
                           </td>
                           <td className="py-3 pr-4 tabular-nums">
                             {s.purchase_probability != null
-                              ? `${s.predicted_purchase ? "Buy" : "Browse"} (${(s.purchase_probability * 100).toFixed(1)}%)`
+                              ? `${s.predicted_purchase ? "Purchase intent" : "No purchase signal"} (${(s.purchase_probability * 100).toFixed(1)}%)`
                               : "Unpredicted"}
                           </td>
                           <td className="py-3 flex flex-wrap gap-2">
+                            {(() => {
+                              const readiness = sessionReadiness[s.id];
+                              const label = readiness?.ready ? "Ready" : readiness?.state === "PREDICTED" ? "Predicted" : readiness?.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : readiness?.state === "WAITING_FOR_SESSION_DATA" ? "Waiting for session end" : readiness?.state === "INCOMPLETE_SESSION_DATA" ? "Missing data" : "Inspect first";
+                              return <span title={readiness?.detail} className={`self-center text-[10px] ${readiness?.ready ? "text-[#315A3C]" : "text-[#8A5B24]"}`}>{label}</span>;
+                            })()}
                             <button
                               type="button"
                               onClick={() => handleInspectFeatures(s.id)}
@@ -698,7 +814,9 @@ export default function AdminDashboardPage() {
                             <button
                               type="button"
                               onClick={() => handleRunPrediction(s.id)}
-                              className="px-3 py-1.5 bg-black text-white text-[10px] uppercase tracking-[0.14em] hover:bg-[#222222] transition"
+                              disabled={!sessionReadiness[s.id]?.ready}
+                              title={sessionReadiness[s.id]?.detail || "Inspect session features to check readiness."}
+                              className="px-3 py-1.5 bg-black text-white text-[10px] uppercase tracking-[0.14em] hover:bg-[#222222] transition disabled:cursor-not-allowed disabled:bg-[#B8B8B8] disabled:text-white"
                             >
                               Predict
                             </button>
@@ -735,6 +853,14 @@ export default function AdminDashboardPage() {
                       </div>
                     ))}
                   </div>
+                  {selectedFeatures.data.prediction_readiness && <div className={`border p-3 text-xs ${selectedFeatures.data.prediction_readiness.ready ? "border-[#9BB7A4] bg-[#F4F8F4] text-[#315A3C]" : "border-[#E4C99B] bg-[#FCF8F0] text-[#76501F]"}`}>
+                    <strong>{selectedFeatures.data.prediction_readiness.ready ? "Ready to predict" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_SESSION_DATA" ? "Waiting for session data" : "More telemetry needed"}</strong>
+                    <span className="ml-2">{selectedFeatures.data.prediction_readiness.detail}</span>
+                  </div>}
+                  {Object.keys(selectedFeatures.data.prediction_readiness?.reasons || {}).length > 0 && <div className="border-t border-[#E5E5E5] pt-3 space-y-2">
+                    <div className="text-[10px] uppercase tracking-[0.15em] text-[#8A5B24]">Required inputs still needed</div>
+                    {Object.entries(selectedFeatures.data.prediction_readiness?.reasons || {}).map(([name, reason]) => <div key={name} className="text-[11px] text-[#76501F]"><span className="font-mono">{name}</span>: {reason}</div>)}
+                  </div>}
                 </div>
               )}
 
@@ -759,6 +885,10 @@ export default function AdminDashboardPage() {
                         <div className="text-[11px] text-[#767676]">
                           Model: {p.model_version || "default"}
                         </div>
+                        {p.suggested_strategy && <div className="mt-3 border-t border-[#EFEFEF] pt-3 space-y-1">
+                          <div className="text-[10px] uppercase tracking-[0.14em] text-[#555555]">Suggested next step · {p.suggested_strategy.label}</div>
+                          <p className="text-[11px] leading-relaxed text-[#666666]">{p.suggested_strategy.detail}</p>
+                        </div>}
                       </div>
                     ))}
                   </div>

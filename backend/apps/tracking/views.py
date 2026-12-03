@@ -6,6 +6,7 @@ from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.accounts.models import User
+from apps.predictions.inference import prediction_readiness
 from .features import build_session_features
 from .models import SessionEvent, ShoppingSession
 from .serializers import SessionEventSerializer, ShoppingSessionSerializer
@@ -34,7 +35,11 @@ class SessionFeaturesView(APIView):
         if not (is_admin or is_owner or has_guest_token):
             from rest_framework.exceptions import PermissionDenied
             raise PermissionDenied("A valid session token or session owner account is required.")
-        return Response(build_session_features(session))
+        data = build_session_features(session)
+        data["prediction_readiness"] = prediction_readiness(
+            data["features"], data["unavailable_features"], session_ended=session.ended_at is not None
+        )
+        return Response(data)
 
 class SessionEndView(APIView):
     permission_classes = [permissions.AllowAny]

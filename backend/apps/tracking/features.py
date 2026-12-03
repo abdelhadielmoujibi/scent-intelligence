@@ -33,7 +33,7 @@ PAGE_VALUE_SURFACE_EVENTS = {
     SessionEvent.EventType.REMOVE_FROM_CART,
     SessionEvent.EventType.CHECKOUT_STARTED,
 }
-CANDIDATE_MODEL_FEATURE_ORDER = (
+MODEL_FEATURE_ORDER = (
     "Administrative",
     "Administrative_Duration",
     "Informational",
@@ -42,21 +42,9 @@ CANDIDATE_MODEL_FEATURE_ORDER = (
     "ProductRelated_Duration",
     "BounceRates",
     "ExitRates",
-    "PageValues",
-    "SpecialDay",
     "Month",
-    "OperatingSystems",
-    "Browser",
-    "Region",
-    "TrafficType",
     "VisitorType",
     "Weekend",
-    "SessionDurationSeconds",
-    "SearchCount",
-    "AddToCartCount",
-    "RemoveFromCartCount",
-    "CheckoutStartedCount",
-    "PageViewCount",
 )
 
 
@@ -178,27 +166,36 @@ def _historical_page_rates(session, as_of, page_types):
         .first()
     )
     bounce_denominator = bounce_denominators[landing_page] if landing_page else 0
+    minimum_bounce_sessions = max(1, getattr(settings, "TRACKING_MIN_BOUNCE_RATE_SESSIONS", 10))
     bounce_rate = (
         bounce_numerators[landing_page] / bounce_denominator
-        if bounce_denominator
+        if bounce_denominator >= minimum_bounce_sessions
         else None
     )
 
     page_exit_rates = []
+    exit_support = {}
+    minimum_exit_views = max(1, getattr(settings, "TRACKING_MIN_EXIT_RATE_PAGE_VIEWS", 10))
     for page_type in page_types:
         denominator = page_view_denominators[page_type]
-        if denominator:
+        exit_support[page_type] = denominator
+        if denominator >= minimum_exit_views:
             page_exit_rates.append(exit_numerators[page_type] / denominator)
     exit_rate = sum(page_exit_rates) / len(page_exit_rates) if page_exit_rates else None
-    return bounce_rate, exit_rate
+    return bounce_rate, exit_rate, {
+        "bounce_completed_sessions": bounce_denominator,
+        "bounce_minimum_sessions": minimum_bounce_sessions,
+        "exit_page_views": exit_support,
+        "exit_minimum_page_views": minimum_exit_views,
+    }
 
 
 def build_session_features(session, as_of=None):
-    """Build candidate-v2 features from only events available by ``as_of``.
+    """Build store-session-v1 model inputs and diagnostic values from events available by ``as_of``.
 
     BounceRates and ExitRates use earlier completed application sessions.
-    PageValues uses the backend mapping over distinct page types already seen
-    in this session. Ground truth and prediction metadata remain separate.
+    PageValues and other non-model values are retained for diagnostics only.
+    Ground truth and prediction metadata remain separate.
     """
     as_of = as_of or timezone.now()
     events = list(
@@ -247,7 +244,7 @@ def build_session_features(session, as_of=None):
     page_value_map = getattr(settings, "PAGE_VALUE_MAP", {})
     mapped_values = [page_value_map[page_type] for page_type in current_page_types if page_type in page_value_map]
     page_value = sum(mapped_values) / len(mapped_values) if mapped_values else None
-    bounce_rate, exit_rate = _historical_page_rates(session, as_of, current_page_types)
+    bounce_rate, exit_rate, rate_support = _historical_page_rates(session, as_of, current_page_types)
 
     features = {
         "Administrative": count_for("ADMINISTRATIVE"),
@@ -278,9 +275,16 @@ def build_session_features(session, as_of=None):
     }
     unavailable = {}
     if bounce_rate is None:
-        unavailable["BounceRates"] = "No earlier completed sessions for this landing page type."
+        unavailable["BounceRates"] = (
+            f"Need {rate_support['bounce_minimum_sessions']} completed sessions for this landing page type; "
+            f"have {rate_support['bounce_completed_sessions']}."
+        )
     if exit_rate is None:
-        unavailable["ExitRates"] = "No earlier completed page views for the page types seen so far."
+        counts = ", ".join(
+            f"{page_type}: {count}/{rate_support['exit_minimum_page_views']} page views"
+            for page_type, count in rate_support["exit_page_views"].items()
+        ) or "no matching page types"
+        unavailable["ExitRates"] = f"Need at least {rate_support['exit_minimum_page_views']} prior page views by page type ({counts})."
     if page_value is None:
         unavailable["PageValues"] = "No mapped page types have been viewed in this session."
     if not has_page_data:
@@ -297,9 +301,9 @@ def build_session_features(session, as_of=None):
         if features[name] is None:
             unavailable[name] = "No value was collected for this session."
     return {
-        "feature_contract_version": "candidate-v2",
+        "feature_contract_version": "store-session-v1",
         "prediction_as_of": as_of,
-        "feature_order": list(CANDIDATE_MODEL_FEATURE_ORDER),
+        "feature_order": list(MODEL_FEATURE_ORDER),
         "features": features,
         "unavailable_features": unavailable,
         "observed_outcome": session.revenue,
