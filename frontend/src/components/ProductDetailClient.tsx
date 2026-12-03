@@ -39,6 +39,7 @@ export function ProductDetailClient({ product, related }: ProductDetailClientPro
     addItem({
       key: `${product.id}-${selectedSize.label}-${engraving}`,
       id: product.id,
+      backendProductId: product.backendId,
       name: product.name,
       subtitle: `${selectedSize.label} · ${product.subtitle}`,
       price: selectedSize.price,
@@ -138,8 +139,36 @@ export function ProductDetailClient({ product, related }: ProductDetailClientPro
             <p className="text-xs uppercase tracking-[0.14em] text-[#666666]">
               {product.subtitle}
             </p>
-            <div className="text-xl font-medium pt-2 tabular-nums">
-              ${selectedSize.price}
+            <div className="flex items-baseline gap-3 pt-2">
+              <div className="text-xl font-medium tabular-nums">
+                ${selectedSize.price}
+              </div>
+              {product.original_price != null && product.original_price > selectedSize.price && (
+                <div className="text-sm text-[#8A8A8A] line-through tabular-nums">
+                  ${product.original_price}
+                </div>
+              )}
+              <span className="ml-auto text-[10px] uppercase tracking-[0.16em] text-[#555555]">
+                {product.stock > 0 ? `${product.stock} in stock` : "Out of stock"}
+              </span>
+            </div>
+
+            <div className="flex flex-wrap gap-2 pt-3 text-[10px] uppercase tracking-[0.16em] text-[#555555]">
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.brand}
+              </span>
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.gender}
+              </span>
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.concentration}
+              </span>
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.fragrance_family}
+              </span>
+              <span className="px-2.5 py-1 bg-[#FAFAFA] border border-[#E5E5E5]">
+                {product.volume_ml} ML
+              </span>
             </div>
           </div>
 

@@ -190,6 +190,7 @@ export default function GiftFinderPage() {
                         addItem({
                           key: `${p.id}-${def.label}`,
                           id: p.id,
+                          backendProductId: p.backendId,
                           name: p.name,
                           subtitle: `${def.label} · ${p.subtitle}`,
                           price: def.price,

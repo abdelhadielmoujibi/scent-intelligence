@@ -1,0 +1,1118 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import Link from "next/link";
+import {
+  Activity,
+  BarChart3,
+  Brain,
+  CheckCircle2,
+  Cpu,
+  Lock,
+  Package,
+  Plus,
+  RefreshCw,
+  ShoppingBag,
+  Sparkles,
+} from "lucide-react";
+import { AbirHeader } from "@/components/AbirHeader";
+import { AbirFooter } from "@/components/AbirFooter";
+import { AbirOverlays } from "@/components/AbirOverlays";
+import { useAuth } from "@/context/AuthContext";
+import { OrderRecord, useCart } from "@/context/CartContext";
+import { useTracking } from "@/context/TrackingContext";
+import { ABIR_PRODUCTS } from "@/data/abirCatalog";
+
+type AdminTab = "catalog" | "orders" | "ml";
+
+interface ApiCategory {
+  id: number;
+  name: string;
+  slug: string;
+  description: string;
+  is_active: boolean;
+}
+
+interface ApiProduct {
+  id: number;
+  category: number;
+  category_name?: string;
+  brand: string;
+  name: string;
+  slug: string;
+  description: string;
+  price: string | number;
+  original_price?: string | number | null;
+  volume_ml: number;
+  gender: "MEN" | "WOMEN" | "UNISEX";
+  fragrance_family?: string;
+  concentration?: string;
+  stock: number;
+  is_active: boolean;
+}
+
+interface ApiSession {
+  id: number;
+  session_token: string;
+  visitor_type: string;
+  browser?: string;
+  operating_system?: string;
+  traffic_type?: number;
+  region?: number;
+  revenue?: boolean | null;
+  predicted_purchase?: boolean | null;
+  purchase_probability?: number | null;
+  model_version?: string | null;
+  started_at: string;
+  ended_at?: string | null;
+}
+
+interface ApiPredictionRow {
+  id: number;
+  user: number | string | null;
+  started_at: string;
+  ended_at: string | null;
+  revenue: boolean | null;
+  predicted_purchase: boolean | null;
+  purchase_probability: number | null;
+  model_version: string | null;
+}
+
+interface ApiModelMetrics {
+  sessions_with_known_outcome: number;
+  sessions_with_prediction_and_outcome: number;
+  accuracy: number | null;
+  mean_purchase_probability: number | null;
+}
+
+interface SessionFeatureContract {
+  feature_contract_version: string;
+  features: Record<string, string | number | boolean | null>;
+  unavailable_features?: string[];
+  observed_outcome?: { revenue: boolean | null };
+  prediction?: {
+    predicted_purchase: boolean | null;
+    purchase_probability: number | null;
+    model_version: string | null;
+  };
+}
+
+const ORDER_STATUSES: OrderRecord["status"][] = [
+  "PENDING",
+  "CONFIRMED",
+  "PROCESSING",
+  "SHIPPED",
+  "DELIVERED",
+  "CANCELLED",
+];
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
+export default function AdminDashboardPage() {
+  const { user, accessToken, authMode, isReady } = useAuth();
+  const { previewOrders } = useCart();
+  const { session: currentSession, recentEvents, endSession } = useTracking();
+
+  const [activeTab, setActiveTab] = useState<AdminTab>("ml");
+  const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "offline">("checking");
+  const [bannerMsg, setBannerMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Catalog state
+  const [categories, setCategories] = useState<ApiCategory[]>([]);
+  const [products, setProducts] = useState<ApiProduct[]>([]);
+  const [catName, setCatName] = useState("");
+  const [catDesc, setCatDesc] = useState("");
+
+  const [prodName, setProdName] = useState("");
+  const [prodCategory, setProdCategory] = useState<string>("");
+  const [prodBrand, setProdBrand] = useState("ABIR");
+  const [prodPrice, setProdPrice] = useState("195.00");
+  const [prodOrigPrice, setProdOrigPrice] = useState("");
+  const [prodVolume, setProdVolume] = useState("100");
+  const [prodGender, setProdGender] = useState<"WOMEN" | "MEN" | "UNISEX">("UNISEX");
+  const [prodFamily, setProdFamily] = useState("Woody Amber");
+  const [prodConc, setProdConc] = useState("Eau de Parfum");
+  const [prodStock, setProdStock] = useState("25");
+  const [prodDesc, setProdDesc] = useState("");
+
+  // Orders state
+  const [orders, setOrders] = useState<OrderRecord[]>([]);
+
+  // ML & Sessions state
+  const [metrics, setMetrics] = useState<ApiModelMetrics | null>(null);
+  const [predictions, setPredictions] = useState<ApiPredictionRow[]>([]);
+  const [sessions, setSessions] = useState<ApiSession[]>([]);
+  const [selectedFeatures, setSelectedFeatures] = useState<{
+    sessionId: number;
+    data: SessionFeatureContract;
+  } | null>(null);
+
+  const authHeaders = useCallback((): HeadersInit => {
+    const headers: Record<string, string> = { "Content-Type": "application/json" };
+    if (accessToken) {
+      headers.Authorization = `Bearer ${accessToken}`;
+    }
+    return headers;
+  }, [accessToken]);
+
+  const fetchAllData = useCallback(async () => {
+    let anyOnline = false;
+    const headers: HeadersInit = accessToken
+      ? { Authorization: `Bearer ${accessToken}` }
+      : {};
+
+    const [catRes, prodRes, ordRes, metRes, predRes, sessRes] = await Promise.allSettled([
+      fetch("/api/catalog/categories"),
+      fetch("/api/catalog/products"),
+      accessToken ? fetch("/api/orders", { headers }) : Promise.resolve(null),
+      accessToken ? fetch("/api/predictions/admin/model-metrics", { headers }) : Promise.resolve(null),
+      accessToken ? fetch("/api/predictions/admin/predictions", { headers }) : Promise.resolve(null),
+      accessToken ? fetch("/api/tracking/sessions", { headers }) : Promise.resolve(null),
+    ]);
+
+    if (catRes.status === "fulfilled" && catRes.value.ok) {
+      anyOnline = true;
+      const d = await catRes.value.json().catch(() => []);
+      const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
+      setCategories(list);
+      if (list.length > 0) {
+        setProdCategory((prev) => prev || String(list[0].id));
+      }
+    }
+
+    if (prodRes.status === "fulfilled" && prodRes.value.ok) {
+      anyOnline = true;
+      const d = await prodRes.value.json().catch(() => []);
+      const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
+      setProducts(list);
+    }
+
+    if (ordRes.status === "fulfilled" && ordRes.value && ordRes.value.ok) {
+      anyOnline = true;
+      const d = await ordRes.value.json().catch(() => []);
+      const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
+      setOrders(list);
+    }
+
+    if (metRes.status === "fulfilled" && metRes.value && metRes.value.ok) {
+      anyOnline = true;
+      const d = (await metRes.value.json().catch(() => null)) as ApiModelMetrics | null;
+      if (d) setMetrics(d);
+    }
+
+    if (predRes.status === "fulfilled" && predRes.value && predRes.value.ok) {
+      anyOnline = true;
+      const d = await predRes.value.json().catch(() => []);
+      const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
+      setPredictions(list);
+    }
+
+    if (sessRes.status === "fulfilled" && sessRes.value && sessRes.value.ok) {
+      anyOnline = true;
+      const d = await sessRes.value.json().catch(() => []);
+      const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
+      setSessions(list);
+    }
+
+    setBackendStatus(anyOnline ? "online" : "offline");
+  }, [accessToken]);
+
+  useEffect(() => {
+    let active = true;
+    const raf = window.requestAnimationFrame(() => {
+      if (active) {
+        void fetchAllData();
+      }
+    });
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(raf);
+    };
+  }, [fetchAllData]);
+
+  const handleManualRefresh = async () => {
+    setRefreshing(true);
+    setBannerMsg(null);
+    setErrorMsg(null);
+    await fetchAllData();
+    setRefreshing(false);
+  };
+
+  const handleCreateCategory = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBannerMsg(null);
+    setErrorMsg(null);
+    if (!catName.trim()) return;
+
+    const res = await fetch("/api/catalog/categories", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify({
+        name: catName.trim(),
+        slug: slugify(catName),
+        description: catDesc.trim(),
+        is_active: true,
+      }),
+    });
+
+    if (res.ok) {
+      setCatName("");
+      setCatDesc("");
+      setBannerMsg("Category created in Django catalog.");
+      await fetchAllData();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      setErrorMsg(err?.detail || "Category creation failed (Admin JWT and running Django backend required).");
+    }
+  };
+
+  const handleCreateProduct = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBannerMsg(null);
+    setErrorMsg(null);
+    if (!prodName.trim()) return;
+
+    const payload = {
+      category: Number(prodCategory || 1),
+      brand: prodBrand.trim() || "ABIR",
+      name: prodName.trim(),
+      slug: slugify(prodName),
+      description: prodDesc.trim() || `${prodName.trim()} by House of ABIR`,
+      price: Number(prodPrice || 150).toFixed(2),
+      original_price: prodOrigPrice ? Number(prodOrigPrice).toFixed(2) : null,
+      volume_ml: Number(prodVolume || 100),
+      gender: prodGender,
+      fragrance_family: prodFamily.trim(),
+      concentration: prodConc.trim(),
+      stock: Number(prodStock || 0),
+      is_active: true,
+    };
+
+    const res = await fetch("/api/catalog/products", {
+      method: "POST",
+      headers: authHeaders(),
+      body: JSON.stringify(payload),
+    });
+
+    if (res.ok) {
+      setProdName("");
+      setProdDesc("");
+      setBannerMsg("Product published to backend catalog.");
+      await fetchAllData();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      setErrorMsg(
+        typeof err?.detail === "string"
+          ? err.detail
+          : "Product creation failed (Admin JWT and running Django backend required)."
+      );
+    }
+  };
+
+  const handlePatchProductStock = async (product: ApiProduct, delta: number) => {
+    setBannerMsg(null);
+    setErrorMsg(null);
+    const nextStock = Math.max(0, product.stock + delta);
+    const res = await fetch(`/api/catalog/products/${product.id}`, {
+      method: "PATCH",
+      headers: authHeaders(),
+      body: JSON.stringify({ stock: nextStock }),
+    });
+    if (res.ok) {
+      setBannerMsg(`Updated stock for ${product.name} to ${nextStock}.`);
+      await fetchAllData();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      setErrorMsg(err?.detail || "Unable to update product stock.");
+    }
+  };
+
+  const handleUpdateOrderStatus = async (orderId: number | string, status: OrderRecord["status"]) => {
+    setBannerMsg(null);
+    setErrorMsg(null);
+    const res = await fetch(`/api/orders/admin/${orderId}/status`, {
+      method: "PATCH",
+      headers: authHeaders(),
+      body: JSON.stringify({ status }),
+    });
+
+    if (res.ok) {
+      setBannerMsg(`Order #${orderId} updated to ${status}.`);
+      await fetchAllData();
+    } else {
+      const err = await res.json().catch(() => ({}));
+      setErrorMsg(
+        err?.detail ||
+          err?.status?.[0] ||
+          `Unable to change order #${orderId} to ${status}.`
+      );
+    }
+  };
+
+  const handleInspectFeatures = async (sessionId: number) => {
+    setBannerMsg(null);
+    setErrorMsg(null);
+    const headers: Record<string, string> = {};
+    if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
+    if (currentSession?.session_token) headers["X-Session-Token"] = currentSession.session_token;
+
+    const res = await fetch(`/api/tracking/sessions/${sessionId}/features`, { headers });
+    if (res.ok) {
+      const data = (await res.json()) as SessionFeatureContract;
+      setSelectedFeatures({ sessionId, data });
+    } else {
+      const err = await res.json().catch(() => ({}));
+      setErrorMsg(err?.detail || `Failed to load 17-feature vector for session #${sessionId}.`);
+    }
+  };
+
+  const handleRunPrediction = async (sessionId: number) => {
+    setBannerMsg(null);
+    setErrorMsg(null);
+    const res = await fetch(`/api/predictions/sessions/${sessionId}/predict`, {
+      method: "POST",
+      headers: authHeaders(),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setBannerMsg(`Prediction computed for session #${sessionId}.`);
+      await fetchAllData();
+    } else {
+      setErrorMsg(
+        data?.detail ||
+          `Backend responded ${res.status} for session #${sessionId} prediction.`
+      );
+    }
+  };
+
+  const isAdminUser = user?.role === "ADMIN";
+  const effectiveOrders: OrderRecord[] = orders.length > 0 ? orders : previewOrders;
+
+  return (
+    <div className="min-h-screen bg-white text-[#1D1D1D]">
+      <AbirHeader />
+
+      <div className="max-w-[1440px] mx-auto px-6 sm:px-12 py-4 text-[11px] uppercase tracking-[0.14em] text-[#767676] flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2">
+          <Link href="/" className="hover:text-black">
+            The Holiday Selection
+          </Link>
+          <span>/</span>
+          <Link href="/account" className="hover:text-black">
+            My Account
+          </Link>
+          <span>/</span>
+          <span className="text-black font-medium">Admin &amp; ML Studio</span>
+        </div>
+
+        <span className="px-2.5 py-1 border border-[#E5E5E5] bg-[#FAFAFA] text-[10px] tracking-[0.16em] text-[#4A4A4A]">
+          {backendStatus === "online"
+            ? "Django API Connected"
+            : backendStatus === "offline"
+              ? "Preview Inspector (Backend Offline)"
+              : "Checking API..."}
+        </span>
+      </div>
+
+      <main className="max-w-[1440px] mx-auto px-6 sm:px-12 py-8 pb-24 space-y-10">
+        {/* Header Bar */}
+        <div className="border-b border-[#E5E5E5] pb-8 flex flex-col md:flex-row md:items-end justify-between gap-6">
+          <div className="space-y-2">
+            <div className="text-[11px] uppercase tracking-[0.22em] text-[#767676]">
+              House of ABIR · Store Operations &amp; Purchase Intent
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-light uppercase tracking-[0.12em]">
+              ADMINISTRATION &amp; ML CONSOLE
+            </h1>
+            <p className="text-xs text-[#666666] max-w-2xl leading-relaxed">
+              Manage fragrance catalog inventory, advance order fulfillment statuses, inspect the 17 behavioral session features, and monitor purchase prediction metrics.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={handleManualRefresh}
+            disabled={refreshing}
+            className="inline-flex items-center gap-2 px-5 py-3 border border-black text-[11px] uppercase tracking-[0.18em] font-semibold hover:bg-black hover:text-white transition self-start"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`} />
+            <span>Sync Data</span>
+          </button>
+        </div>
+
+        {/* Access Notice */}
+        {isReady && (!user || !isAdminUser) && (
+          <div className="border border-[#1D1D1D] bg-[#FAFAFA] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] font-semibold">
+                <Lock className="w-4 h-4" />
+                <span>
+                  {!user
+                    ? "Sign in with an ADMIN account for write operations"
+                    : `Signed in as ${user.role} (${user.email}) — Admin role required for Django write endpoints`}
+                </span>
+              </div>
+              <p className="text-xs text-[#555555]">
+                In preview mode you can still inspect the full Admin UI, live browser telemetry buffer, and payload structure. Live mutations require an <code className="bg-white px-1 border border-[#E5E5E5]">ADMIN</code> JWT.
+              </p>
+            </div>
+            {!user && (
+              <Link
+                href="/sign-in"
+                className="px-6 py-3 bg-black text-white text-[10px] uppercase tracking-[0.18em] font-semibold hover:bg-[#222222] transition shrink-0"
+              >
+                Admin Sign In
+              </Link>
+            )}
+          </div>
+        )}
+
+        {bannerMsg && (
+          <div className="border border-black bg-[#FAFAFA] px-5 py-3.5 text-xs flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-black shrink-0" />
+            <span>{bannerMsg}</span>
+          </div>
+        )}
+
+        {errorMsg && (
+          <div className="border border-red-300 bg-red-50 px-5 py-3.5 text-xs text-red-900">
+            {errorMsg}
+          </div>
+        )}
+
+        {/* Section Navigation */}
+        <div className="flex flex-wrap gap-3 border-b border-[#E5E5E5] pb-4">
+          <button
+            type="button"
+            onClick={() => setActiveTab("ml")}
+            className={`px-6 py-3 text-[11px] uppercase tracking-[0.18em] font-semibold border transition inline-flex items-center gap-2 ${
+              activeTab === "ml"
+                ? "bg-black text-white border-black"
+                : "bg-white text-[#4A4A4A] border-[#D4D4D4] hover:border-black"
+            }`}
+          >
+            <Brain className="w-4 h-4" />
+            <span>ML Intelligence &amp; Sessions</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("catalog")}
+            className={`px-6 py-3 text-[11px] uppercase tracking-[0.18em] font-semibold border transition inline-flex items-center gap-2 ${
+              activeTab === "catalog"
+                ? "bg-black text-white border-black"
+                : "bg-white text-[#4A4A4A] border-[#D4D4D4] hover:border-black"
+            }`}
+          >
+            <Package className="w-4 h-4" />
+            <span>Catalog &amp; Stock</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab("orders")}
+            className={`px-6 py-3 text-[11px] uppercase tracking-[0.18em] font-semibold border transition inline-flex items-center gap-2 ${
+              activeTab === "orders"
+                ? "bg-black text-white border-black"
+                : "bg-white text-[#4A4A4A] border-[#D4D4D4] hover:border-black"
+            }`}
+          >
+            <ShoppingBag className="w-4 h-4" />
+            <span>Orders Fulfillment ({effectiveOrders.length})</span>
+          </button>
+        </div>
+
+        {/* TAB 1: ML INTELLIGENCE & SESSION FEATURES */}
+        {activeTab === "ml" && (
+          <div className="space-y-10">
+            {/* KPI Summary */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+              <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 space-y-2">
+                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-[#767676]">
+                  <span>Known Outcome Sessions</span>
+                  <Activity className="w-4 h-4 text-black" />
+                </div>
+                <div className="text-3xl font-light tabular-nums">
+                  {metrics?.sessions_with_known_outcome ?? 0}
+                </div>
+              </div>
+
+              <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 space-y-2">
+                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-[#767676]">
+                  <span>Evaluated Predictions</span>
+                  <Cpu className="w-4 h-4 text-black" />
+                </div>
+                <div className="text-3xl font-light tabular-nums">
+                  {metrics?.sessions_with_prediction_and_outcome ?? 0}
+                </div>
+              </div>
+
+              <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 space-y-2">
+                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-[#767676]">
+                  <span>Model Accuracy</span>
+                  <BarChart3 className="w-4 h-4 text-black" />
+                </div>
+                <div className="text-3xl font-light tabular-nums">
+                  {metrics?.accuracy != null ? `${(metrics.accuracy * 100).toFixed(1)}%` : "—"}
+                </div>
+              </div>
+
+              <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 space-y-2">
+                <div className="flex items-center justify-between text-[10px] uppercase tracking-[0.2em] text-[#767676]">
+                  <span>Mean Purchase Prob.</span>
+                  <Sparkles className="w-4 h-4 text-black" />
+                </div>
+                <div className="text-3xl font-light tabular-nums">
+                  {metrics?.mean_purchase_probability != null
+                    ? `${(metrics.mean_purchase_probability * 100).toFixed(1)}%`
+                    : "—"}
+                </div>
+              </div>
+            </div>
+
+            {/* Live Client Session Telemetry Buffer */}
+            <div className="border border-[#E5E5E5] p-6 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#EFEFEF] pb-4">
+                <div>
+                  <h2 className="text-xs uppercase tracking-[0.2em] font-semibold">
+                    Current Browser Session Telemetry Stream
+                  </h2>
+                  <p className="text-[11px] text-[#767676] mt-1">
+                    Live events captured by <code className="bg-[#F4F4F4] px-1">TrackingProvider</code> and forwarded to <code className="bg-[#F4F4F4] px-1">/api/tracking/events</code>.
+                  </p>
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="text-[11px] font-mono bg-[#FAFAFA] border border-[#E5E5E5] px-3 py-1.5">
+                    {currentSession?.session_token || "No active session"} ·{" "}
+                    {currentSession?.backendConnected ? "Synced to Django" : "Local Telemetry Buffer"}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void endSession()}
+                    className="px-3 py-1.5 border border-black text-[10px] uppercase tracking-[0.16em] hover:bg-black hover:text-white transition"
+                  >
+                    End Session
+                  </button>
+                </div>
+              </div>
+
+              {recentEvents.length === 0 ? (
+                <p className="text-xs text-[#767676] py-3">
+                  Browse products, search fragrances, or add items to your bag to populate live session events.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E5E5E5] text-[10px] uppercase tracking-[0.18em] text-[#767676]">
+                        <th className="py-2 pr-4">Event</th>
+                        <th className="py-2 pr-4">Page Type</th>
+                        <th className="py-2 pr-4">Path</th>
+                        <th className="py-2 pr-4">Product ID</th>
+                        <th className="py-2 pr-4">Duration</th>
+                        <th className="py-2">Timestamp</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recentEvents.slice(0, 12).map((ev, idx) => (
+                        <tr key={`${ev.created_at}-${idx}`} className="border-b border-[#F2F2F2]">
+                          <td className="py-2.5 pr-4 font-semibold">{ev.event_type}</td>
+                          <td className="py-2.5 pr-4 text-[#555555]">{ev.page_type}</td>
+                          <td className="py-2.5 pr-4 font-mono text-[11px]">{ev.page_path}</td>
+                          <td className="py-2.5 pr-4 tabular-nums">{ev.product ?? "—"}</td>
+                          <td className="py-2.5 pr-4 tabular-nums">
+                            {ev.duration_seconds != null ? `${ev.duration_seconds}s` : "—"}
+                          </td>
+                          <td className="py-2.5 text-[#767676]">
+                            {new Date(ev.created_at).toLocaleTimeString()}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
+
+            {/* Backend Tracked Sessions + Feature Vector + Predict Trigger */}
+            <div className="border border-[#E5E5E5] p-6 space-y-5">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h2 className="text-xs uppercase tracking-[0.2em] font-semibold">
+                  Tracked Sessions &amp; 17-Feature Inspection ({sessions.length})
+                </h2>
+                <span className="text-[11px] text-[#767676]">
+                  Source: <code className="bg-[#F4F4F4] px-1">GET /api/tracking/sessions/</code> &amp;{" "}
+                  <code className="bg-[#F4F4F4] px-1">GET /api/predictions/admin/predictions/</code>
+                </span>
+              </div>
+
+              {sessions.length === 0 ? (
+                <p className="text-xs text-[#767676]">
+                  No backend sessions loaded yet. Start the Django backend and sign in with your account (mode: {authMode || "guest"}).
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead>
+                      <tr className="border-b border-[#E5E5E5] text-[10px] uppercase tracking-[0.18em] text-[#767676]">
+                        <th className="py-2.5 pr-4">Session ID</th>
+                        <th className="py-2.5 pr-4">Visitor</th>
+                        <th className="py-2.5 pr-4">Browser / OS</th>
+                        <th className="py-2.5 pr-4">Outcome</th>
+                        <th className="py-2.5 pr-4">Prediction</th>
+                        <th className="py-2.5">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {sessions.map((s) => (
+                        <tr key={s.id} className="border-b border-[#F2F2F2]">
+                          <td className="py-3 pr-4 font-medium">#{s.id}</td>
+                          <td className="py-3 pr-4">{s.visitor_type}</td>
+                          <td className="py-3 pr-4 text-[#555555]">
+                            {s.browser || "Unknown"} / {s.operating_system || "Unknown"}
+                          </td>
+                          <td className="py-3 pr-4">
+                            {s.revenue === true ? "Purchased" : s.revenue === false ? "No Purchase" : "Pending"}
+                          </td>
+                          <td className="py-3 pr-4 tabular-nums">
+                            {s.purchase_probability != null
+                              ? `${s.predicted_purchase ? "Buy" : "Browse"} (${(s.purchase_probability * 100).toFixed(1)}%)`
+                              : "Unpredicted"}
+                          </td>
+                          <td className="py-3 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleInspectFeatures(s.id)}
+                              className="px-3 py-1.5 border border-black text-[10px] uppercase tracking-[0.14em] hover:bg-black hover:text-white transition"
+                            >
+                              Features
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRunPrediction(s.id)}
+                              className="px-3 py-1.5 bg-black text-white text-[10px] uppercase tracking-[0.14em] hover:bg-[#222222] transition"
+                            >
+                              Predict
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
+              {selectedFeatures && (
+                <div className="border border-black bg-[#FAFAFA] p-5 space-y-4">
+                  <div className="flex items-center justify-between">
+                    <div className="text-xs uppercase tracking-[0.18em] font-semibold">
+                      Session #{selectedFeatures.sessionId} Feature Vector (
+                      {selectedFeatures.data.feature_contract_version})
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedFeatures(null)}
+                      className="text-[10px] uppercase tracking-[0.16em] underline"
+                    >
+                      Close
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3 text-xs">
+                    {Object.entries(selectedFeatures.data.features || {}).map(([key, val]) => (
+                      <div key={key} className="bg-white border border-[#E5E5E5] p-3">
+                        <div className="text-[10px] uppercase tracking-[0.12em] text-[#767676] truncate">
+                          {key}
+                        </div>
+                        <div className="font-semibold mt-1">{String(val)}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {predictions.length > 0 && (
+                <div className="pt-4 border-t border-[#EFEFEF] space-y-3">
+                  <h3 className="text-[11px] uppercase tracking-[0.18em] font-semibold text-[#555555]">
+                    Latest Stored Predictions ({predictions.length})
+                  </h3>
+                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    {predictions.slice(0, 6).map((p) => (
+                      <div key={p.id} className="border border-[#E5E5E5] p-4 text-xs space-y-1">
+                        <div className="flex justify-between font-semibold">
+                          <span>Session #{p.id}</span>
+                          <span>{p.predicted_purchase ? "High Intent" : "Low Intent"}</span>
+                        </div>
+                        <div className="text-[#666666]">
+                          Probability:{" "}
+                          {p.purchase_probability != null
+                            ? `${(p.purchase_probability * 100).toFixed(1)}%`
+                            : "—"}
+                        </div>
+                        <div className="text-[11px] text-[#767676]">
+                          Model: {p.model_version || "default"}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 2: CATALOG & STOCK MANAGEMENT */}
+        {activeTab === "catalog" && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10">
+            {/* Create Forms */}
+            <div className="lg:col-span-5 space-y-8">
+              <form onSubmit={handleCreateCategory} className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 space-y-4">
+                <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] font-semibold">
+                  <Plus className="w-4 h-4" />
+                  <span>Add Fragrance Category</span>
+                </div>
+                <input
+                  type="text"
+                  required
+                  value={catName}
+                  onChange={(e) => setCatName(e.target.value)}
+                  placeholder="Category Name (e.g. Extrait de Parfum)"
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                />
+                <input
+                  type="text"
+                  value={catDesc}
+                  onChange={(e) => setCatDesc(e.target.value)}
+                  placeholder="Short editorial description"
+                  className="w-full px-3.5 py-2.5 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                />
+                <button
+                  type="submit"
+                  className="w-full py-3 bg-black text-white text-[11px] uppercase tracking-[0.2em] font-semibold hover:bg-[#222222] transition"
+                >
+                  Save Category
+                </button>
+              </form>
+
+              <form onSubmit={handleCreateProduct} className="border border-[#E5E5E5] bg-[#FAFAFA] p-6 space-y-4">
+                <div className="flex items-center gap-2 text-xs uppercase tracking-[0.18em] font-semibold">
+                  <Plus className="w-4 h-4" />
+                  <span>Add Fragrance Product</span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={prodName}
+                      onChange={(e) => setProdName(e.target.value)}
+                      placeholder="ABIR NOIR"
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Brand
+                    </label>
+                    <input
+                      type="text"
+                      value={prodBrand}
+                      onChange={(e) => setProdBrand(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Category ID
+                    </label>
+                    {categories.length > 0 ? (
+                      <select
+                        value={prodCategory}
+                        onChange={(e) => setProdCategory(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                      >
+                        {categories.map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <input
+                        type="number"
+                        value={prodCategory || "1"}
+                        onChange={(e) => setProdCategory(e.target.value)}
+                        className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                      />
+                    )}
+                  </div>
+
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Gender
+                    </label>
+                    <select
+                      value={prodGender}
+                      onChange={(e) => setProdGender(e.target.value as "WOMEN" | "MEN" | "UNISEX")}
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                    >
+                      <option value="WOMEN">WOMEN</option>
+                      <option value="MEN">MEN</option>
+                      <option value="UNISEX">UNISEX</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Price ($)
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={prodPrice}
+                      onChange={(e) => setProdPrice(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Orig. Price
+                    </label>
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={prodOrigPrice}
+                      onChange={(e) => setProdOrigPrice(e.target.value)}
+                      placeholder="Optional"
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Volume (ml)
+                    </label>
+                    <input
+                      type="number"
+                      value={prodVolume}
+                      onChange={(e) => setProdVolume(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Concentration
+                    </label>
+                    <input
+                      type="text"
+                      value={prodConc}
+                      onChange={(e) => setProdConc(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Family
+                    </label>
+                    <input
+                      type="text"
+                      value={prodFamily}
+                      onChange={(e) => setProdFamily(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-[10px] uppercase tracking-[0.14em] text-[#666666] mb-1">
+                      Stock
+                    </label>
+                    <input
+                      type="number"
+                      value={prodStock}
+                      onChange={(e) => setProdStock(e.target.value)}
+                      className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                    />
+                  </div>
+                </div>
+
+                <textarea
+                  rows={2}
+                  value={prodDesc}
+                  onChange={(e) => setProdDesc(e.target.value)}
+                  placeholder="Fragrance notes & description..."
+                  className="w-full px-3 py-2 bg-white border border-[#D4D4D4] text-xs outline-none focus:border-black"
+                />
+
+                <button
+                  type="submit"
+                  className="w-full py-3 bg-black text-white text-[11px] uppercase tracking-[0.2em] font-semibold hover:bg-[#222222] transition"
+                >
+                  Create Product
+                </button>
+              </form>
+            </div>
+
+            {/* Product Inventory Table */}
+            <div className="lg:col-span-7 border border-[#E5E5E5] p-6 space-y-4">
+              <div className="flex items-center justify-between border-b border-[#EFEFEF] pb-4">
+                <h2 className="text-xs uppercase tracking-[0.2em] font-semibold">
+                  Catalog Inventory ({products.length > 0 ? products.length : ABIR_PRODUCTS.length})
+                </h2>
+                <span className="text-[11px] text-[#767676]">
+                  {products.length > 0 ? "Live Django Catalog" : "Local Fallback Catalog"}
+                </span>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-[#E5E5E5] text-[10px] uppercase tracking-[0.18em] text-[#767676]">
+                      <th className="py-2.5 pr-4">ID</th>
+                      <th className="py-2.5 pr-4">Product</th>
+                      <th className="py-2.5 pr-4">Gender</th>
+                      <th className="py-2.5 pr-4">Price</th>
+                      <th className="py-2.5 pr-4">Stock</th>
+                      <th className="py-2.5">Quick Edit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {products.length > 0
+                      ? products.map((p) => (
+                          <tr key={p.id} className="border-b border-[#F2F2F2]">
+                            <td className="py-3 pr-4 font-mono">#{p.id}</td>
+                            <td className="py-3 pr-4">
+                              <div className="font-medium uppercase">{p.name}</div>
+                              <div className="text-[11px] text-[#767676]">
+                                {p.concentration} · {p.volume_ml}ml
+                              </div>
+                            </td>
+                            <td className="py-3 pr-4">{p.gender}</td>
+                            <td className="py-3 pr-4 tabular-nums">${p.price}</td>
+                            <td className="py-3 pr-4 tabular-nums font-medium">{p.stock}</td>
+                            <td className="py-3">
+                              <div className="flex gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handlePatchProductStock(p, 5)}
+                                  className="px-2 py-1 border border-[#D4D4D4] hover:border-black text-[10px]"
+                                >
+                                  +5
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePatchProductStock(p, -1)}
+                                  className="px-2 py-1 border border-[#D4D4D4] hover:border-black text-[10px]"
+                                >
+                                  -1
+                                </button>
+                              </div>
+                            </td>
+                          </tr>
+                        ))
+                      : ABIR_PRODUCTS.map((p) => (
+                          <tr key={p.id} className="border-b border-[#F2F2F2]">
+                            <td className="py-3 pr-4 font-mono">#{p.backendId}</td>
+                            <td className="py-3 pr-4">
+                              <div className="font-medium uppercase">{p.name}</div>
+                              <div className="text-[11px] text-[#767676]">
+                                {p.concentration} · {p.volume_ml}ml
+                              </div>
+                            </td>
+                            <td className="py-3 pr-4">{p.gender}</td>
+                            <td className="py-3 pr-4 tabular-nums">${p.price}</td>
+                            <td className="py-3 pr-4 tabular-nums font-medium">{p.stock}</td>
+                            <td className="py-3 text-[11px] text-[#767676]">Seeded</td>
+                          </tr>
+                        ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: ORDERS MANAGEMENT */}
+        {activeTab === "orders" && (
+          <div className="border border-[#E5E5E5] p-6 space-y-5">
+            <div className="flex items-center justify-between border-b border-[#EFEFEF] pb-4">
+              <h2 className="text-xs uppercase tracking-[0.2em] font-semibold">
+                Order Fulfillment Queue
+              </h2>
+              <span className="text-[11px] text-[#767676]">
+                Endpoint: <code className="bg-[#F4F4F4] px-1">PATCH /api/orders/admin/&#123;id&#125;/status/</code>
+              </span>
+            </div>
+
+            {effectiveOrders.length === 0 ? (
+              <p className="text-xs text-[#767676] py-6">
+                No orders found yet. Place an order on <Link href="/checkout" className="underline text-black">/checkout</Link> or connect to the running Django server.
+              </p>
+            ) : (
+              <div className="space-y-4">
+                {effectiveOrders.map((order) => (
+                  <div
+                    key={order.id}
+                    className="border border-[#E5E5E5] bg-[#FAFAFA] p-5 flex flex-col md:flex-row md:items-center justify-between gap-4"
+                  >
+                    <div className="space-y-1 text-xs">
+                      <div className="flex items-center gap-3">
+                        <span className="font-semibold text-sm">Order #{order.id}</span>
+                        <span className="px-2.5 py-0.5 bg-white border border-black text-[10px] uppercase tracking-[0.14em] font-semibold">
+                          {order.status}
+                        </span>
+                      </div>
+                      <div className="text-[#555555]">
+                        {order.shipping_name} · {order.shipping_address}, {order.shipping_city}
+                      </div>
+                      <div className="text-[11px] text-[#767676]">
+                        {order.items.length} item(s) · Total: <strong className="text-black">${order.total}</strong>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2">
+                      {ORDER_STATUSES.map((st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          disabled={order.status === st}
+                          onClick={() => handleUpdateOrderStatus(order.id, st)}
+                          className={`px-3 py-1.5 text-[10px] uppercase tracking-[0.14em] border transition ${
+                            order.status === st
+                              ? "bg-black text-white border-black"
+                              : "bg-white text-[#4A4A4A] border-[#D4D4D4] hover:border-black"
+                          }`}
+                        >
+                          {st}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </main>
+
+      <AbirFooter />
+      <AbirOverlays />
+    </div>
+  );
+}

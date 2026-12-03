@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { X, Plus, Minus, Trash2, Check, Search } from "lucide-react";
+import { X, Plus, Minus, Trash2, Search } from "lucide-react";
 import { useCart } from "@/context/CartContext";
+import { useTracking } from "@/context/TrackingContext";
 import { ABIR_PRODUCTS } from "@/data/abirCatalog";
 import { StudioFlaconSvg } from "@/components/AbirVisuals";
 
@@ -28,18 +29,40 @@ export function AbirOverlays() {
     setGiftMessage,
     subtotal,
   } = useCart();
+  const { trackEvent } = useTracking();
 
   const [sampleChoice, setSampleChoice] = useState("ABIR N°1 · 2 ML");
-  const [checkedOut, setCheckedOut] = useState(false);
   const [query, setQuery] = useState("");
+  const lastTrackedQueryRef = useRef("");
+
+  const recordSearchSubmission = () => {
+    const trimmed = query.trim();
+    if (!trimmed || trimmed === lastTrackedQueryRef.current) return;
+    lastTrackedQueryRef.current = trimmed;
+    trackEvent({
+      event_type: "SEARCH",
+      page_type: "SEARCH",
+      page_path: "/search",
+    });
+  };
+
+  const handleSearchSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    recordSearchSubmission();
+  };
 
   const searchResults = query.trim()
-    ? ABIR_PRODUCTS.filter(
-        (p) =>
-          p.name.toLowerCase().includes(query.toLowerCase()) ||
-          p.subtitle.toLowerCase().includes(query.toLowerCase()) ||
-          p.moodTag.toLowerCase().includes(query.toLowerCase())
-      )
+    ? ABIR_PRODUCTS.filter((p) => {
+        const q = query.toLowerCase();
+        return (
+          p.name.toLowerCase().includes(q) ||
+          p.subtitle.toLowerCase().includes(q) ||
+          p.moodTag.toLowerCase().includes(q) ||
+          p.fragrance_family.toLowerCase().includes(q) ||
+          p.concentration.toLowerCase().includes(q) ||
+          p.gender.toLowerCase().includes(q)
+        );
+      })
     : ABIR_PRODUCTS.slice(0, 4);
 
   const wishlistProducts = ABIR_PRODUCTS.filter((p) =>
@@ -53,7 +76,7 @@ export function AbirOverlays() {
         <div className="fixed inset-0 z-50 bg-black/45 backdrop-blur-[2px]">
           <div className="bg-white border-b border-[#E5E5E5] px-6 sm:px-12 py-8 shadow-xl">
             <div className="max-w-5xl mx-auto space-y-6">
-              <div className="flex items-center gap-4 border-b border-black pb-3">
+              <form onSubmit={handleSearchSubmit} className="flex items-center gap-4 border-b border-black pb-3">
                 <Search className="w-5 h-5 stroke-[1.5]" />
                 <input
                   autoFocus
@@ -63,14 +86,23 @@ export function AbirOverlays() {
                   placeholder="SEARCH ABIR FRAGRANCES, OUD, CANDLES OR NOTES..."
                   className="flex-1 text-sm uppercase tracking-[0.14em] outline-none placeholder:text-[#999999]"
                 />
+                {query.trim() && (
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 bg-black text-white text-[10px] uppercase tracking-[0.18em] font-semibold hover:bg-[#222222] transition"
+                  >
+                    Search
+                  </button>
+                )}
                 <button
+                  type="button"
                   onClick={closeSearch}
                   aria-label="Close search"
                   className="p-1.5 hover:opacity-60"
                 >
                   <X className="w-5 h-5 stroke-[1.5]" />
                 </button>
-              </div>
+              </form>
 
               <div className="space-y-3">
                 <div className="text-[11px] uppercase tracking-[0.2em] text-[#767676]">
@@ -81,7 +113,10 @@ export function AbirOverlays() {
                     <Link
                       key={p.id}
                       href={`/product/${p.id}`}
-                      onClick={closeSearch}
+                      onClick={() => {
+                        recordSearchSubmission();
+                        closeSearch();
+                      }}
                       className="group border border-[#EEEEEE] bg-[#FAFAFA] hover:border-black transition flex flex-col justify-between overflow-hidden"
                     >
                       {p.studioImage || p.editorialImage ? (
@@ -189,6 +224,7 @@ export function AbirOverlays() {
                             addItem({
                               key: `${p.id}-${p.sizes[0].label}`,
                               id: p.id,
+                              backendProductId: p.backendId,
                               name: p.name,
                               subtitle: `${p.sizes[0].label} · ${p.subtitle}`,
                               price: p.price,
@@ -345,22 +381,21 @@ export function AbirOverlays() {
                 <span>Subtotal</span>
                 <span className="tabular-nums">${subtotal}</span>
               </div>
-              {checkedOut ? (
-                <div className="py-3.5 px-4 border border-black bg-white text-[11px] uppercase tracking-[0.14em] flex items-center justify-center gap-2">
-                  <Check className="w-4 h-4" />
-                  <span>Holiday Order Prepared</span>
-                </div>
-              ) : (
+              {items.length === 0 ? (
                 <button
-                  disabled={items.length === 0}
-                  onClick={() => {
-                    setCheckedOut(true);
-                    setTimeout(() => setCheckedOut(false), 3000);
-                  }}
-                  className="w-full py-4 bg-black text-white text-xs uppercase tracking-[0.2em] font-semibold hover:bg-[#222222] transition disabled:opacity-40"
+                  disabled
+                  className="w-full py-4 bg-black text-white text-xs uppercase tracking-[0.2em] font-semibold opacity-40"
                 >
                   Checkout · ${subtotal}
                 </button>
+              ) : (
+                <Link
+                  href="/checkout"
+                  onClick={closeBag}
+                  className="block w-full py-4 bg-black text-white text-center text-xs uppercase tracking-[0.2em] font-semibold hover:bg-[#222222] transition"
+                >
+                  Checkout · ${subtotal}
+                </Link>
               )}
             </div>
           </div>

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { Jost, Cormorant_Garamond } from "next/font/google";
 import "./globals.css";
-import { CartProvider } from "@/context/CartContext";
 import { AuthProvider } from "@/context/AuthContext";
+import { TrackingProvider } from "@/context/TrackingContext";
+import { CartProvider } from "@/context/CartContext";
 
 const jost = Jost({
   variable: "--font-jost",
@@ -35,7 +36,9 @@ export default function RootLayout({
     >
       <body className="min-h-full bg-white text-[#1D1D1D] font-[family-name:var(--font-jost)] selection:bg-black selection:text-white">
         <AuthProvider>
-          <CartProvider>{children}</CartProvider>
+          <TrackingProvider>
+            <CartProvider>{children}</CartProvider>
+          </TrackingProvider>
         </AuthProvider>
       </body>
     </html>
