@@ -153,7 +153,7 @@ These definitions are Scent Intelligence proxies, not the original UCI calculati
 
 ### BounceRates
 
-A completed session is a bounce when it has exactly one `PAGE_VIEW` and no meaningful interaction. Meaningful interactions are `SEARCH`, `ADD_TO_CART`, `REMOVE_FROM_CART`, and `CHECKOUT_STARTED`. `PAGE_DURATION` alone does not count. Product/category view events are not needed if the frontend already sends one `PAGE_VIEW` for each route.
+A completed session is a bounce when it has exactly one `PAGE_VIEW` and no meaningful interaction. Meaningful interactions are `CATEGORY_VIEW`, `SEARCH`, `ADD_TO_CART`, `REMOVE_FROM_CART`, and `CHECKOUT_STARTED`. `PAGE_DURATION` alone does not count. Product/category view events are not needed if the frontend already sends one `PAGE_VIEW` for each route.
 
 For a live prediction, use earlier completed sessions only. For the current session's landing page type:
 
@@ -183,7 +183,7 @@ The backend owns this initial configurable mapping; frontend must never send val
 | CHECKOUT | 5.0 |
 | ACCOUNT | 0.5 |
 
-`PageValues = average configured value across distinct mapped page types viewed so far in the current session`. Unknown types are ignored; return `null` if there are no mapped page types. These are custom starting proxies, not UCI values.
+`PageValues = average configured value across distinct mapped page types viewed so far in the current session`. Use `PAGE_VIEW` page types plus typed `CATEGORY_VIEW`, `SEARCH`, cart, and checkout surface events; the storefront uses overlays and in-page category filters instead of separate routes for some of these surfaces. Unknown types are ignored; return `null` if there are no mapped page types. These are custom starting proxies, not UCI values.
 
 ### Frontend responsibilities
 
@@ -198,7 +198,7 @@ The backend owns this initial configurable mapping; frontend must never send val
 
 - Add the canonical page types and preserve route/event timestamps. Store a backend-owned configurable PageValues mapping.
 - Define session completion consistently (explicit end plus an inactivity timeout); incomplete sessions must not be labeled non-purchases or included in completed-session rate denominators.
-- At prediction time, calculate BounceRates and ExitRates only from earlier completed application sessions and PageValues only from the current session's observed page types to date.
+- At prediction time, calculate BounceRates and ExitRates only from earlier completed application sessions and PageValues only from the current session's observed page types/surface events to date.
 - Return `null` for unavailable denominators and ensure the training pipeline uses the same missing-value handling as inference.
 - Keep `revenue`, purchase outcome, final exit page, and future events out of live model input. Retrain and evaluate the model on application-derived features before enabling inference.
 

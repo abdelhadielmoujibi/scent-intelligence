@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ABIR_PRODUCTS } from "@/data/abirCatalog";
 import { ProductDetailClient } from "@/components/ProductDetailClient";
 
-export function generateStaticParams() {
+export function generateStaticParams(): { id: string }[] {
   return ABIR_PRODUCTS.map((p) => ({ id: p.id }));
 }
 

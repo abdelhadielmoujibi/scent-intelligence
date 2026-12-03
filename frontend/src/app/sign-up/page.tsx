@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Sparkles } from "lucide-react";
-import { AbirHeader } from "@/components/AbirHeader";
+import { AuthBrandHeader } from "@/components/AuthBrandHeader";
 import { AbirFooter } from "@/components/AbirFooter";
 import { AbirOverlays } from "@/components/AbirOverlays";
 import { useAuth } from "@/context/AuthContext";
@@ -15,7 +15,6 @@ export default function SignUpPage() {
   const { signUp } = useAuth();
   const [firstName, setFirstName] = useState("");
   const [lastName, setLastName] = useState("");
-  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -46,7 +45,6 @@ export default function SignUpPage() {
       password,
       first_name: firstName,
       last_name: lastName,
-      username,
     });
     setSubmitting(false);
 
@@ -59,18 +57,11 @@ export default function SignUpPage() {
 
   return (
     <div className="min-h-screen bg-white text-[#1D1D1D]">
-      <AbirHeader activeSubNav="account" />
+      <AuthBrandHeader />
 
-      {/* Breadcrumb */}
-      <div className="max-w-[1440px] mx-auto px-6 sm:px-12 py-4 text-[11px] uppercase tracking-[0.14em] text-[#767676] flex items-center gap-2">
-        <Link href="/" className="hover:text-black">The Holiday Selection</Link>
-        <span>/</span>
-        <span className="text-black font-medium">Create Account</span>
-      </div>
-
-      <main className="max-w-5xl mx-auto px-6 pb-24 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 pb-12 sm:pb-24 pt-6 sm:pt-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
         {/* Left Editorial Column */}
-        <div className="lg:col-span-5 bg-[#FAFAFA] border border-[#EAEAEA] flex flex-col justify-between overflow-hidden">
+        <div className="hidden lg:flex lg:col-span-5 bg-[#FAFAFA] border border-[#EAEAEA] flex-col justify-between overflow-hidden">
           <div className="relative aspect-[4/3.6] w-full bg-[#EAEAE7]">
             <Image
               src="/images/editorial/abir-art-of-wrapping.png"
@@ -97,16 +88,16 @@ export default function SignUpPage() {
 
         {/* Right Sign Up Form */}
         <div className="lg:col-span-7 flex flex-col justify-center">
-          <div className="border border-[#E5E5E5] p-7 sm:p-10 space-y-6 bg-white">
+          <div className="border border-[#E5E5E5] p-5 sm:p-10 space-y-6 bg-white">
             <div className="space-y-2">
               <div className="text-[11px] uppercase tracking-[0.22em] text-[#767676]">
                 Maison ABIR · Registration
               </div>
-              <h1 className="text-3xl font-light uppercase tracking-[0.12em] text-black">
+              <h1 className="text-2xl font-light uppercase tracking-[0.08em] text-black sm:text-3xl sm:tracking-[0.12em]">
                 CREATE ACCOUNT
               </h1>
               <p className="text-xs text-[#666666]">
-                Enter your email and password to join the House of ABIR. Name and username are optional.
+                Create an account with your email and a secure password. Your name is optional.
               </p>
             </div>
 
@@ -148,7 +139,7 @@ export default function SignUpPage() {
                 </label>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-4">
                 <label className="block space-y-1.5">
                   <span className="text-[11px] uppercase tracking-[0.16em] font-semibold block">
                     Email Address *
@@ -159,21 +150,7 @@ export default function SignUpPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="CUSTOMER@EXAMPLE.COM"
-                    className="w-full px-4 py-3 border border-[#D4D4D4] focus:border-black outline-none text-xs tracking-wider placeholder:text-[#A1A1AA]"
-                  />
-                </label>
-
-                <label className="block space-y-1.5">
-                  <span className="text-[11px] uppercase tracking-[0.16em] font-semibold block">
-                    Username
-                  </span>
-                  <input
-                    type="text"
-                    autoComplete="username"
-                    value={username}
-                    onChange={(e) => setUsername(e.target.value)}
-                    placeholder="OPTIONAL (AUTO FROM EMAIL)"
+                    placeholder="you@example.com"
                     className="w-full px-4 py-3 border border-[#D4D4D4] focus:border-black outline-none text-xs tracking-wider placeholder:text-[#A1A1AA]"
                   />
                 </label>
@@ -191,7 +168,7 @@ export default function SignUpPage() {
                       autoComplete="new-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="MIN. 8 CHARACTERS"
+                      placeholder="At least 8 characters"
                       className="w-full px-4 py-3 pr-10 border border-[#D4D4D4] focus:border-black outline-none text-xs tracking-wider placeholder:text-[#A1A1AA]"
                     />
                     <button
@@ -215,7 +192,7 @@ export default function SignUpPage() {
                     autoComplete="new-password"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="RE-ENTER PASSWORD"
+                    placeholder="Repeat password"
                     className="w-full px-4 py-3 border border-[#D4D4D4] focus:border-black outline-none text-xs tracking-wider placeholder:text-[#A1A1AA]"
                   />
                 </label>

@@ -31,6 +31,7 @@ services:
     env_file:
       - .env
     environment:
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1},web
       DJANGO_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD}
     depends_on:
       db:
@@ -64,6 +65,7 @@ services:
       - "3000:3000"
     environment:
       NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:8000/api}
+      BACKEND_API_URL: http://web:8000
       NEXT_TELEMETRY_DISABLED: "1"
     depends_on:
       web:

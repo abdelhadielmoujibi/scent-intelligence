@@ -5,7 +5,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { Eye, EyeOff, ArrowRight, Sparkles } from "lucide-react";
-import { AbirHeader } from "@/components/AbirHeader";
+import { AuthBrandHeader } from "@/components/AuthBrandHeader";
 import { AbirFooter } from "@/components/AbirFooter";
 import { AbirOverlays } from "@/components/AbirOverlays";
 import { useAuth } from "@/context/AuthContext";
@@ -35,18 +35,11 @@ export default function SignInPage() {
 
   return (
     <div className="min-h-screen bg-white text-[#1D1D1D]">
-      <AbirHeader activeSubNav="account" />
+      <AuthBrandHeader />
 
-      {/* Breadcrumb */}
-      <div className="max-w-[1440px] mx-auto px-6 sm:px-12 py-4 text-[11px] uppercase tracking-[0.14em] text-[#767676] flex items-center gap-2">
-        <Link href="/" className="hover:text-black">The Holiday Selection</Link>
-        <span>/</span>
-        <span className="text-black font-medium">Sign In</span>
-      </div>
-
-      <main className="max-w-5xl mx-auto px-6 pb-24 pt-6 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 pb-12 sm:pb-24 pt-6 sm:pt-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-stretch">
         {/* Left Editorial Column */}
-        <div className="lg:col-span-5 bg-[#FAFAFA] border border-[#EAEAEA] flex flex-col justify-between overflow-hidden">
+        <div className="hidden lg:flex lg:col-span-5 bg-[#FAFAFA] border border-[#EAEAEA] flex-col justify-between overflow-hidden">
           <div className="relative aspect-[4/4.3] w-full bg-[#DCE8F2]">
             <Image
               src="/images/featured/abir-no1-snow.png"
@@ -75,7 +68,7 @@ export default function SignInPage() {
 
         {/* Right Sign In Form */}
         <div className="lg:col-span-7 flex flex-col justify-center">
-          <div className="border border-[#E5E5E5] p-7 sm:p-12 space-y-8 bg-white">
+          <div className="border border-[#E5E5E5] p-5 sm:p-12 space-y-8 bg-white">
             <div className="space-y-2">
               <div className="text-[11px] uppercase tracking-[0.22em] text-[#767676]">
                 Maison ABIR · Account Access
@@ -122,7 +115,7 @@ export default function SignInPage() {
                     autoComplete="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    placeholder="CUSTOMER@EXAMPLE.COM"
+                    placeholder="you@example.com"
                     className="w-full px-4 py-3.5 border border-[#D4D4D4] focus:border-black outline-none text-xs tracking-wider placeholder:text-[#A1A1AA]"
                   />
                 </label>
@@ -138,7 +131,7 @@ export default function SignInPage() {
                       autoComplete="current-password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      placeholder="ENTER YOUR PASSWORD"
+                      placeholder="Enter your password"
                       className="w-full px-4 py-3.5 pr-12 border border-[#D4D4D4] focus:border-black outline-none text-xs tracking-wider placeholder:text-[#A1A1AA]"
                     />
                     <button
