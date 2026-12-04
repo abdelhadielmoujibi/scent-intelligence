@@ -14,6 +14,7 @@ import {
 import { AbirHeader } from "@/components/AbirHeader";
 import { AbirFooter } from "@/components/AbirFooter";
 import { AbirOverlays } from "@/components/AbirOverlays";
+import { SignInPrompt } from "@/components/SignInPrompt";
 import { EditorialSnowScene, StudioFlaconSvg, WinterHeroCanvas } from "@/components/AbirVisuals";
 import { ParallaxFrame, ScrollReveal } from "@/components/ScrollMotion";
 import { useCart } from "@/context/CartContext";
@@ -538,6 +539,7 @@ export default function AbirHolidaySelectionPage() {
 
       <AbirFooter />
       <AbirOverlays />
+      <SignInPrompt />
     </div>
   );
 }
