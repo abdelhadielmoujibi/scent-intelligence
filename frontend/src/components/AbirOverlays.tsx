@@ -1,12 +1,13 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { X, Plus, Minus, Trash2, Search } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useTracking } from "@/context/TrackingContext";
-import { ABIR_PRODUCTS } from "@/data/abirCatalog";
+import { ABIR_PRODUCTS, type AbirProduct } from "@/data/abirCatalog";
+import { toStorefrontProduct, type BackendProductRow } from "@/data/catalogAdapter";
 import { StudioFlaconSvg } from "@/components/AbirVisuals";
 
 export function AbirOverlays() {
@@ -27,6 +28,7 @@ export function AbirOverlays() {
     toggleWishlist,
     setGiftWrap,
     setGiftMessage,
+    cartNotice,
     subtotal,
   } = useCart();
   const { trackEvent } = useTracking();
@@ -34,6 +36,32 @@ export function AbirOverlays() {
   const [sampleChoice, setSampleChoice] = useState("ABIR N°1 · 2 ML");
   const [query, setQuery] = useState("");
   const lastTrackedQueryRef = useRef("");
+  const [catalogProducts, setCatalogProducts] = useState<AbirProduct[]>([]);
+  const [catalogSource, setCatalogSource] = useState<"loading" | "backend" | "demo">("loading");
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/catalog/products", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!active || !data) throw new Error("Catalog unavailable");
+        const rows: BackendProductRow[] = Array.isArray(data)
+          ? data
+          : Array.isArray(data.results)
+            ? data.results
+            : [];
+        setCatalogProducts(rows.map(toStorefrontProduct));
+        setCatalogSource("backend");
+      })
+      .catch(() => {
+        if (!active) return;
+        setCatalogProducts(ABIR_PRODUCTS);
+        setCatalogSource("demo");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const recordSearchSubmission = () => {
     const trimmed = query.trim();
@@ -52,7 +80,7 @@ export function AbirOverlays() {
   };
 
   const searchResults = query.trim()
-    ? ABIR_PRODUCTS.filter((p) => {
+    ? catalogProducts.filter((p) => {
         const q = query.toLowerCase();
         return (
           p.name.toLowerCase().includes(q) ||
@@ -63,7 +91,7 @@ export function AbirOverlays() {
           p.gender.toLowerCase().includes(q)
         );
       })
-    : ABIR_PRODUCTS.slice(0, 4);
+    : catalogProducts.slice(0, 4);
 
   const wishlistProducts = ABIR_PRODUCTS.filter((p) =>
     wishlistIds.includes(p.id)
@@ -108,6 +136,9 @@ export function AbirOverlays() {
                 <div className="text-[11px] uppercase tracking-[0.2em] text-[#767676]">
                   {query.trim() ? "Matching Creations" : "Suggested Holiday Gifts"}
                 </div>
+                {catalogSource === "loading" && <p className="text-xs text-[#767676]">Loading the live catalog...</p>}
+                {catalogSource === "demo" && <p role="status" className="text-[10px] uppercase tracking-[0.14em] text-[#8A5B24]">Demo catalog - backend unavailable</p>}
+                {catalogSource === "backend" && searchResults.length === 0 && <p className="text-xs text-[#767676]">No products match this search.</p>}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   {searchResults.map((p) => (
                     <Link
@@ -274,6 +305,11 @@ export function AbirOverlays() {
             </div>
 
             <div className="flex-1 overflow-y-auto px-7 py-6 space-y-5">
+              {cartNotice && (
+                <p role="status" className="border border-[#E5E5E5] bg-[#FAFAFA] p-3 text-[11px] text-[#555555]">
+                  {cartNotice}
+                </p>
+              )}
               {items.length === 0 ? (
                 <div className="py-16 text-center text-xs uppercase tracking-[0.18em] text-[#767676]">
                   Your shopping bag is currently empty.

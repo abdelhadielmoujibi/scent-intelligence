@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { ArrowRight, RotateCcw, Plus } from "lucide-react";
-import { ABIR_PRODUCTS } from "@/data/abirCatalog";
+import { ABIR_PRODUCTS, type AbirProduct } from "@/data/abirCatalog";
+import { toStorefrontProduct, type BackendProductRow } from "@/data/catalogAdapter";
 import { AbirHeader } from "@/components/AbirHeader";
 import { AbirFooter } from "@/components/AbirFooter";
 import { AbirOverlays } from "@/components/AbirOverlays";
@@ -14,18 +15,44 @@ import { useCart } from "@/context/CartContext";
 
 export default function GiftFinderPage() {
   const { addItem } = useCart();
+  const [catalogProducts, setCatalogProducts] = useState<AbirProduct[]>([]);
+  const [catalogSource, setCatalogSource] = useState<"loading" | "backend" | "demo">("loading");
   const [recipient, setRecipient] = useState<"For Her" | "For Him" | "For Anyone" | null>(null);
   const [mood, setMood] = useState<string | null>(null);
   const [maxBudget, setMaxBudget] = useState<number>(400);
 
-  const matches = ABIR_PRODUCTS.filter((p) => {
+  useEffect(() => {
+    let active = true;
+    fetch("/api/catalog/products", { cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!active || !data) throw new Error("Catalog unavailable");
+        const rows: BackendProductRow[] = Array.isArray(data)
+          ? data
+          : Array.isArray(data.results)
+            ? data.results
+            : [];
+        setCatalogProducts(rows.map(toStorefrontProduct));
+        setCatalogSource("backend");
+      })
+      .catch(() => {
+        if (!active) return;
+        setCatalogProducts(ABIR_PRODUCTS);
+        setCatalogSource("demo");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const matches = catalogProducts.filter((p) => {
     const recOk = !recipient || recipient === "For Anyone" || p.recipientTag === recipient || p.recipientTag === "For Anyone";
     const moodOk = !mood || p.moodTag === mood;
     const budgetOk = p.price <= maxBudget;
     return recOk && moodOk && budgetOk;
   }).slice(0, 4);
 
-  const finalList = matches.length > 0 ? matches : ABIR_PRODUCTS.slice(0, 4);
+  const finalList = matches.slice(0, 4);
 
   return (
     <div className="min-h-screen bg-white text-[#1D1D1D]">
@@ -134,6 +161,8 @@ export default function GiftFinderPage() {
 
         {/* Curated Results */}
         <section className="space-y-6">
+          {catalogSource === "loading" && <p className="text-center text-xs text-[#767676]">Loading the live catalog...</p>}
+          {catalogSource === "demo" && <p role="status" className="text-center text-[10px] uppercase tracking-[0.14em] text-[#8A5B24]">Demo catalog - backend unavailable; price and stock are not live</p>}
           <div className="flex items-center justify-between border-b border-[#EAEAEA] pb-3">
             <h2 className="text-sm uppercase tracking-[0.18em] font-semibold">
               Recommended ABIR Creations ({finalList.length})
@@ -206,6 +235,9 @@ export default function GiftFinderPage() {
               </ScrollReveal>
             ))}
           </div>
+          {catalogSource !== "loading" && finalList.length === 0 && (
+            <p className="py-12 text-center text-xs text-[#767676]">No creations match these preferences and budget.</p>
+          )}
         </section>
       </main>
 

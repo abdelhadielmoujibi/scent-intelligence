@@ -9,11 +9,27 @@ import { AbirOverlays } from "@/components/AbirOverlays";
 import { useAuth } from "@/context/AuthContext";
 import { OrderRecord, useCart } from "@/context/CartContext";
 
+interface VisitSession {
+  id: number;
+  started_at: string;
+  ended_at: string | null;
+  revenue: boolean | null;
+  visitor_type: string;
+  predicted_purchase: boolean | null;
+  purchase_probability: string | number | null;
+  model_version: string;
+}
+
 export default function AccountPage() {
-  const { user, accessToken, authMode, isReady, signOut } = useAuth();
+  const { user, accessToken, authMode, isReady, signOut, refreshAccessToken } = useAuth();
   const { totalCount, wishlistIds, previewOrders, openBag, openWishlist } = useCart();
   const [backendOrders, setBackendOrders] = useState<OrderRecord[]>([]);
   const [ordersLoading, setOrdersLoading] = useState(false);
+  const [visitHistory, setVisitHistory] = useState<VisitSession[]>([]);
+  const [visitsLoading, setVisitsLoading] = useState(false);
+  const [visitsError, setVisitsError] = useState<string | null>(null);
+  const [visitsPage, setVisitsPage] = useState(1);
+  const [visitsHaveMore, setVisitsHaveMore] = useState(false);
 
   useEffect(() => {
     if (!user || authMode !== "backend" || !accessToken) return;
@@ -46,6 +62,47 @@ export default function AccountPage() {
       window.cancelAnimationFrame(raf);
     };
   }, [user, authMode, accessToken]);
+
+  useEffect(() => {
+    if (!user || authMode !== "backend" || !accessToken) {
+      setVisitHistory([]);
+      setVisitsPage(1);
+      setVisitsHaveMore(false);
+      return;
+    }
+    let active = true;
+    const raf = window.requestAnimationFrame(async () => {
+      if (!active) return;
+      setVisitsLoading(true);
+      setVisitsError(null);
+      try {
+        let token = accessToken;
+        const url = `/api/tracking/sessions?page=${visitsPage}&page_size=25&owner=self`;
+        let response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+        if (response.status === 401) {
+          const fresh = await refreshAccessToken();
+          if (fresh) {
+            token = fresh;
+            response = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: "no-store" });
+          }
+        }
+        if (!response.ok) throw new Error("Visit history is temporarily unavailable.");
+        const payload = await response.json();
+        const results: VisitSession[] = Array.isArray(payload?.results) ? payload.results : [];
+        if (!active) return;
+        setVisitHistory((current) => visitsPage === 1 ? results : [...current, ...results]);
+        setVisitsHaveMore(Boolean(payload?.next));
+      } catch (error) {
+        if (active) setVisitsError(error instanceof Error ? error.message : "Visit history is temporarily unavailable.");
+      } finally {
+        if (active) setVisitsLoading(false);
+      }
+    });
+    return () => {
+      active = false;
+      window.cancelAnimationFrame(raf);
+    };
+  }, [accessToken, authMode, refreshAccessToken, user?.id, visitsPage]);
 
   const orders = backendOrders.length > 0 ? backendOrders : previewOrders;
 
@@ -239,6 +296,63 @@ export default function AccountPage() {
                 </div>
               )}
             </div>
+
+            {authMode === "backend" && (
+              <section className="border border-[#E5E5E5] p-7 space-y-5 bg-white" aria-labelledby="visit-history-title">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EFEFEF] pb-4">
+                  <div>
+                    <h2 id="visit-history-title" className="text-xs uppercase tracking-[0.2em] font-semibold">
+                      Visit History ({visitHistory.length})
+                    </h2>
+                    <p className="mt-1 text-[11px] text-[#767676]">Only sessions saved with analytics consent appear here.</p>
+                  </div>
+                  <span className="text-[10px] uppercase tracking-[0.16em] text-[#767676]">Private to your account</span>
+                </div>
+
+                {visitsError && <p role="status" className="border border-red-200 bg-red-50 p-3 text-xs text-red-900">{visitsError}</p>}
+                {visitHistory.length === 0 && visitsLoading ? (
+                  <p className="py-5 text-xs text-[#767676]">Loading visit history...</p>
+                ) : visitHistory.length === 0 ? (
+                  <p className="py-5 text-xs text-[#666666]">No consented shopping sessions are available yet.</p>
+                ) : (
+                  <div className="space-y-3">
+                    {visitHistory.map((visit) => {
+                      const outcome = visit.revenue === true ? "Purchase recorded" : visit.revenue === false ? "No purchase recorded" : visit.ended_at ? "Outcome pending" : "Visit in progress";
+                      const hasPrediction = visit.predicted_purchase !== null;
+                      const probability = visit.purchase_probability == null ? null : Number(visit.purchase_probability);
+                      return (
+                        <article key={visit.id} className="border border-[#EAEAEA] bg-[#FAFAFA] p-4 space-y-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <h3 className="text-xs font-semibold">Visit · {new Date(visit.started_at).toLocaleString()}</h3>
+                            <span className="text-[10px] uppercase tracking-[0.14em] text-[#555555]">{outcome}</span>
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-[#555555]">
+                            <p>Observed outcome: <strong>{outcome}</strong></p>
+                            <p>
+                              Model estimate: {hasPrediction
+                                ? `${visit.predicted_purchase ? "Purchase intent" : "Browsing"}${probability !== null ? ` · ${(probability * 100).toFixed(1)}%` : ""}`
+                                : "No prediction stored"}
+                            </p>
+                          </div>
+                          {hasPrediction && <p className="text-[10px] text-[#767676]">Estimate from {visit.model_version || "an earlier model"}; it is separate from the observed outcome.</p>}
+                        </article>
+                      );
+                    })}
+                  </div>
+                )}
+
+                {visitsHaveMore && (
+                  <button
+                    type="button"
+                    onClick={() => setVisitsPage((page) => page + 1)}
+                    disabled={visitsLoading}
+                    className="border border-black px-4 py-2.5 text-[10px] uppercase tracking-[0.16em] disabled:opacity-50"
+                  >
+                    {visitsLoading ? "Loading..." : "Load Older Visits"}
+                  </button>
+                )}
+              </section>
+            )}
           </div>
         )}
       </main>

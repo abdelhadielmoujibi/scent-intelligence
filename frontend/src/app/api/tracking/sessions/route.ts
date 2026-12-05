@@ -4,8 +4,9 @@ const BACKEND_URL = process.env.BACKEND_API_URL ?? "http://127.0.0.1:8000";
 
 export async function GET(req: NextRequest) {
   const auth = req.headers.get("authorization");
+  const query = req.nextUrl.search;
   try {
-    const res = await fetch(`${BACKEND_URL}/api/tracking/sessions/`, {
+    const res = await fetch(`${BACKEND_URL}/api/tracking/sessions/${query}`, {
       headers: auth ? { Authorization: auth } : undefined,
       cache: "no-store",
     });

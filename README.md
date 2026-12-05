@@ -6,7 +6,7 @@ Scent Intelligence is a perfume storefront with a Django/PostgreSQL backend and 
 
 | Area | Current state |
 | --- | --- |
-| Storefront | Next.js storefront is present with an ABIR sample catalog and browser-side cart. Product and cart flows have not yet been switched to Django APIs. |
+| Storefront | Product selection, search, gift finder, and product details use the Django catalog. Authenticated carts and checkout use Django; the local demo fallback is labeled and guest items are reconciled at sign-in. |
 | Backend | Django REST Framework APIs exist for accounts, catalog, cart, orders, tracking, predictions, and admin metrics. |
 | Database | PostgreSQL 16 runs through Docker Compose. Migrations are used for backend schema changes. |
 | Tracking | Browser sessions and events are recorded. Page views, page durations, interactions, outcomes, and context are used for session features. |
@@ -16,11 +16,10 @@ Scent Intelligence is a perfume storefront with a Django/PostgreSQL backend and 
 
 ### Known gaps
 
-- The tracked-session list API currently returns sessions belonging to the signed-in account. The admin prediction list and model metrics are global, but the admin session table does not yet provide a complete all-customer session view.
 - Live model metrics will be empty or noisy until the store has accumulated enough predictions and completed outcomes.
 - The initial UCI model benchmark is not proof of performance on perfume shoppers. Monitor it against Scent Intelligence outcomes before using predictions to make customer-facing decisions.
 - Bounce and exit rates are pooled across completed store sessions, not computed from one customer's history. Their minimum-history requirements can delay predictions during cold start.
-- The frontend catalog and cart still use local sample/browser data; the store APIs and storefront need an integration pass.
+- The backend-backed storefront and checkout flow still need end-to-end verification against a running Django/PostgreSQL stack, including duplicate checkout retries and session attribution.
 
 ## Architecture and repository map
 
@@ -78,17 +77,17 @@ Protected requests use `Authorization: Bearer <access-token>`.
 | --- | --- | --- |
 | Auth | `POST /api/auth/signup/`, `POST /api/auth/login/`, `POST /api/auth/token/refresh/`, `GET /api/auth/me/` | Public registration creates customers. Admin role assignment is controlled separately. |
 | Catalog | `GET /api/categories/`, `GET /api/products/`, `GET /api/products/{id}/` | Search products with `?search=`. Catalog writes require admin access. |
-| Cart | `GET /api/cart/`, `POST /api/cart/items/`, `PATCH|DELETE /api/cart/items/{id}/` | Registered-customer cart APIs. |
-| Orders | `POST /api/orders/checkout/`, `GET /api/orders/`, `GET /api/orders/{id}/` | Checkout validates server-side price/stock and records order snapshots. |
+| Cart | `GET /api/cart/`, `POST /api/cart/items/`, `PATCH|DELETE /api/cart/items/{id}/` | Registered-customer cart APIs. `custom_note` preserves optional engraving and gift-card details. |
+| Orders | `POST /api/orders/checkout/`, `GET /api/orders/`, `GET /api/orders/{id}/` | Checkout requires `Idempotency-Key`, validates server-side price/stock, and records order and customization snapshots. Repeating a successful request with the same key returns the original order. |
 | Admin orders | `PATCH /api/orders/admin/{id}/status/` | Admin-only; cancellation restores stock once. |
-| Tracking | `POST /api/tracking/sessions/`, `POST /api/tracking/events/`, `POST /api/tracking/sessions/{id}/end/` | Session token is opaque; do not include personal information in events. |
+| Tracking | `POST /api/tracking/sessions/`, `GET /api/tracking/sessions/`, `POST /api/tracking/events/`, `POST /api/tracking/sessions/{id}/end/` | Session listing is paginated; admins can filter all sessions, while customers see only their own. Session tokens and visitor UUIDs are omitted from list responses. |
 | Features | `GET /api/tracking/sessions/{id}/features/` | Owner/admin or guest session-token access; includes feature vector and prediction readiness. |
 | Prediction | `POST /api/predictions/sessions/{id}/predict/` | Authenticated session owner or admin. Returns a waiting response until session data and history are ready. |
 | Admin ML | `GET /api/predictions/admin/predictions/`, `GET /api/predictions/admin/model-metrics/` | Admin-only prediction list and model metrics. |
 
 Tracking event payloads, page classifications, session closure, feature formulas, and API responses are described in [the tracking API contract](docs/frontend-tracking-api-contract.md).
 
-Checkout should include the tracking `session_token` to connect an order to its visit. The server sets the observed `revenue` outcome; predictions are stored separately and never treated as ground truth.
+Checkout sends an `Idempotency-Key` so retries cannot create duplicate orders or decrement stock twice. Include the tracking `session_token` to connect a successful order to its visit. The server sets the observed `revenue` outcome; predictions are stored separately and never treated as ground truth. Local preview orders are only created through a clearly labeled demo action and never record a purchase outcome.
 
 ## Model integration and metrics
 
@@ -183,27 +182,27 @@ These classes are estimates, not facts about a customer. Do not use them to chan
 
 - Django owns business rules and persistence. Passwords are managed by Django authentication; API auth uses JWT.
 - PostgreSQL migrations are the source of truth for schema changes.
-- Checkout revalidates price and stock on the server and updates stock transactionally.
+- Checkout revalidates price and stock on the server, updates stock transactionally, and uses a per-customer idempotency key for safe retries.
+- Signed-in cart state comes from Django. Guest items with matching backend products, including personalization notes, are merged on sign-in; unmatched guest items remain saved locally with a notice.
 - The tracking subsystem stores sessions and raw events. Session features are calculated from event history at request time; there is no separate per-customer feature snapshot table.
 - Compose includes a periodic cleanup worker that closes inactive sessions and finalizes non-purchase outcomes.
-- Admin prediction/metrics endpoints are global and admin-protected. The tracked-session list endpoint currently filters to the signed-in user's sessions; make that query admin-aware before using it for full customer session review.
-- The storefront sample catalog and browser cart are not fully connected to the backend catalog/cart/order APIs yet.
+- Admin prediction and metrics endpoints are admin-protected. The tracked-session list returns all visitors to admins and owner-scoped results to customers; lists support pagination and filters for session state, visitor type, outcome, and numeric session ID.
+- Local guest carts and the sample catalog remain available only in guest/preview mode or as labeled fallbacks when the backend catalog is unavailable.
 
 ## Roadmap: what comes next
 
-Recommended order:
+The delivery plan and acceptance criteria are in [the roadmap plan](docs/roadmap-plan.md). The implementation work now covers the consent boundary, customer visit history, store-evaluation dashboard, safe strategy measurement protocol, and an offline cold-start model candidate. Runtime acceptance still depends on the local commerce stack and real consented store outcomes.
 
-1. **Complete admin session access.** Make the tracking-session list return all sessions to admins while retaining owner-only session visibility for customers. Add pagination/search and basic visitor/session filters.
-2. **Connect the storefront to backend commerce APIs.** Replace local sample catalog/cart state with Django catalog/cart data, then verify checkout and session-token outcome attribution end to end.
-3. **Collect reliable production telemetry.** Confirm each route sends one canonical page view, duration events on route exit/page hide, and successful cart/checkout interactions. Track readiness reasons and event coverage.
-4. **Build a customer visit history view.** Show a registered customer's session timeline, outcomes, and predictions. Keep guest identity pseudonymous; do not expose session tokens or raw visitor IDs.
-5. **Evaluate against store outcomes.** Accumulate completed sessions, compare predictions to observed purchases, review confusion matrix and threshold performance, and monitor drift/coverage before acting on scores.
-6. **Measure customer strategies.** Start with admin-approved, low-friction suggestions. If any customer-facing intervention is added, use consent-aware delivery and an A/B or holdout group; compare incremental purchases and customer experience, not just model accuracy.
-7. **Revisit the feature/model contract.** Consider a model without history-dependent rates for cold-start scoring, or train a separate active-session model once event-by-event store data is available. Do not infer active-session behavior from completed-session UCI rows alone.
+1. **Verify backend commerce end to end.** Storefront catalog, backend cart, guest-cart reconciliation, idempotent checkout, stock validation, and session purchase attribution are implemented. Run the end-to-end acceptance against a configured Django/PostgreSQL stack before treating this stage as verified.
+2. **Collect reliable production telemetry.** Explicit opt-in gates session creation, visitor IDs, events, and feature use; users can withdraw consent. Route views, page durations, successful interaction events, sanitized delivery errors, coverage, and readiness signals are implemented. Verify the event sequence against the running commerce stack.
+3. **Build a customer visit history view.** The account page shows only the signed-in customer's consented sessions and separates observed outcomes from model estimates. List responses do not contain session tokens or raw visitor IDs.
+4. **Evaluate against store outcomes.** The admin dashboard reports outcome sample size, confusion matrix, multiple thresholds, Brier score, calibration bands, prediction coverage, and consecutive 30-day score/outcome summaries. These become store evidence only after consented, completed visits with outcomes accumulate; the UCI benchmark remains separate.
+5. **Measure customer strategies.** Suggestions remain admin-only. The [strategy experiment protocol](docs/strategy-experiment-protocol.md) defines the control, outcome, consent, and customer-experience gates required before any customer-facing intervention. No experiment is currently running.
+6. **Revisit the feature/model contract.** `model/xgboost/train_no_history_candidate.py` trains and compares a candidate without history-dependent bounce/exit rates on the same held-out UCI completed-session benchmark. See the [model contract review](docs/model-contract-review.md). The artifact is marked `deployed: false`; it is neither active-session validation nor store validation. The backend keeps its strict `store-session-v1` contract and rejects the candidate until a separately reviewed contract is intentionally integrated.
 
 ## Privacy and operational notes
 
 - Keep secrets in `.env`; do not commit `.env`, passwords, JWTs, or session tokens.
-- The backend HMACs first-party visitor UUIDs. Keep event paths and metadata free of names, email addresses, raw search text, and unnecessary personal data.
-- Region and visitor identifiers should follow the product's consent/privacy behavior.
-- Keep model artifact and preprocessing/feature contract versioned together. Deploy the artifact used by the backend; never retrain during an API request.
+- Analytics collection starts only after an explicit opt-in. The backend HMACs first-party visitor UUIDs and only accepts events for sessions with active consent. Withdrawal stops new collection; previously consented events remain for aggregate measurement as disclosed in the consent control.
+- Keep event paths and metadata free of names, email addresses, raw search text, and unnecessary personal data. Region is not sent by the current storefront; timezone is disclosed in the consent prompt and used for local session features.
+- Keep model artifact and preprocessing/feature contract versioned together. Deploy only the artifact expected by backend inference; never retrain during an API request.

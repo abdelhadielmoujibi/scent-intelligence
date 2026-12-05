@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 
 export interface AuthUser {
   id: number;
@@ -69,10 +69,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [isReady, setIsReady] = useState(false);
 
-  const persistSession = (next: AuthSession) => {
+  const persistSession = useCallback((next: AuthSession) => {
     setSession(next);
     localStorage.setItem(SESSION_KEY, JSON.stringify(next));
-  };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -138,7 +138,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
-  const refreshAccessToken = async (): Promise<string | null> => {
+  const refreshAccessToken = useCallback(async (): Promise<string | null> => {
     if (!session || session.mode !== "backend" || !session.refreshToken) {
       return null;
     }
@@ -163,7 +163,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       return null;
     }
-  };
+  }, [persistSession, session]);
 
   const signIn = async (email: string, password: string): Promise<AuthResult> => {
     const cleanEmail = email.trim().toLowerCase();

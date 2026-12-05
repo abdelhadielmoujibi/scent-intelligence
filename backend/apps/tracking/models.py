@@ -6,6 +6,11 @@ def generate_session_token():
     return secrets.token_urlsafe(32)
 
 class ShoppingSession(models.Model):
+    class DeliveryErrorCode(models.TextChoices):
+        NETWORK = "NETWORK", "Network failure"
+        HTTP_4XX = "HTTP_4XX", "Client error response"
+        HTTP_5XX = "HTTP_5XX", "Server error response"
+
     class VisitorType(models.TextChoices):
         NEW = "New_Visitor", "New visitor"
         RETURNING = "Returning_Visitor", "Returning visitor"
@@ -28,6 +33,11 @@ class ShoppingSession(models.Model):
     region = models.CharField(max_length=2, blank=True)
     traffic_type = models.CharField(max_length=24, choices=TrafficType.choices, default=TrafficType.OTHER)
     timezone_name = models.CharField(max_length=64, default="UTC")
+    analytics_consent = models.BooleanField(default=False)
+    consent_withdrawn_at = models.DateTimeField(null=True, blank=True)
+    telemetry_delivery_errors = models.PositiveIntegerField(default=0)
+    last_telemetry_error_code = models.CharField(max_length=12, choices=DeliveryErrorCode.choices, blank=True)
+    last_telemetry_error_at = models.DateTimeField(null=True, blank=True)
     started_at = models.DateTimeField(auto_now_add=True)
     ended_at = models.DateTimeField(null=True, blank=True)
     revenue = models.BooleanField(null=True, blank=True)

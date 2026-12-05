@@ -1,8 +1,4 @@
-export type AbirCategory =
-  | "FRAGRANCE"
-  | "OUD & EXTRAITS"
-  | "HOME & CANDLES"
-  | "HOLIDAY SETS";
+export type AbirCategory = string;
 
 export type BottleSilhouette =
   | "classic-square"
@@ -26,7 +22,7 @@ export interface AbirProduct {
   name: string;
   brand: string;
   subtitle: string;
-  category: AbirCategory;
+  category: string;
   badge?: "NEW" | "LIMITED EDITION";
   price: number;
   original_price?: number;
