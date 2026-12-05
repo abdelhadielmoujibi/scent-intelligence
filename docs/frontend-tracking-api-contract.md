@@ -2,7 +2,7 @@
 
 Base URL for local development: `http://localhost:8000/api`
 
-Tracking endpoints are public and use a random first-party visitor UUID plus a per-session token. Do not put names, email addresses, raw search text, or other personal data into event paths or metadata. Keep the visitor UUID in first-party storage only when your consent/privacy flow allows it. The backend HMACs it and does not store the raw UUID.
+The browser must obtain explicit analytics opt-in before creating a tracking session or visitor ID. Session creation requires `analytics_consent: true`; event and feature APIs reject sessions without active consent. The browser can withdraw consent through the endpoint below. The backend HMACs the random first-party visitor UUID and does not store the raw UUID. Do not put names, email addresses, raw search text, or other personal data into event paths or metadata.
 
 ## 1. Start a shopping session
 
@@ -12,6 +12,7 @@ Request:
 
 ```json
 {
+  "analytics_consent": true,
   "visitor_id": "a UUID generated once per browser and persisted first-party",
   "timezone_name": "Africa/Casablanca",
   "traffic_type": "direct",
@@ -19,7 +20,7 @@ Request:
 }
 ```
 
-`visitor_id`, `timezone_name`, `traffic_type`, and `region` are optional. Use `crypto.randomUUID()` for `visitor_id`. Use `Intl.DateTimeFormat().resolvedOptions().timeZone` for the timezone. Region is a coarse ISO 3166-1 alpha-2 country code and should only be sent when the product's privacy/consent behavior permits it. `traffic_type` accepts `direct`, `organic_search`, `paid_search`, `social`, `email`, `referral`, `campaign`, or `other`. Do not infer detailed campaign/source values from private user data.
+`analytics_consent` is required and must be `true`. A false or missing value is rejected. `visitor_id`, `timezone_name`, `traffic_type`, and `region` are optional; the current storefront sends the first three only after opt-in and does not send region. Use `crypto.randomUUID()` for `visitor_id` and `Intl.DateTimeFormat().resolvedOptions().timeZone` for the timezone. Region is a coarse ISO 3166-1 alpha-2 country code and should only be sent after explicit opt-in. `traffic_type` accepts `direct`, `organic_search`, `paid_search`, `social`, `email`, `referral`, `campaign`, or `other`. Do not infer detailed campaign/source values from private user data.
 
 Response (`201`):
 
@@ -40,6 +41,27 @@ Response (`201`):
 ```
 
 Persist `id` and `session_token` for the active shopping session. Treat the session token as a secret; send it only to this API over HTTPS in production. The backend classifies browser/OS from the request User-Agent. `visitor_type` is `Other` if no stable visitor UUID or signed-in account is available.
+
+### List shopping sessions
+
+`GET /tracking/sessions/`
+
+Authenticated customers receive only sessions linked to their account. An authenticated `ADMIN` receives sessions across visitors. Anonymous callers receive an empty list. List responses are paginated and omit the session token and visitor UUID/hash.
+
+An account can request `?owner=self` to retrieve only that account's consented session history, including when the account has the `ADMIN` role.
+
+Optional query parameters:
+
+| Parameter | Values | Purpose |
+| --- | --- | --- |
+| `page` | Positive integer | Page number; defaults to `1`. |
+| `page_size` | `1`–`100` | Results per page; defaults to `25`. |
+| `q` | Numeric session ID | Find one session by its database ID. |
+| `status` | `active`, `completed` | Filter by whether the session has ended. |
+| `visitor_type` | `New_Visitor`, `Returning_Visitor`, `Other` | Filter by visitor classification. |
+| `outcome` | `purchased`, `no_purchase`, `unknown` | Filter by observed purchase outcome. |
+
+Responses use the standard paginated shape: `count`, `next`, `previous`, and `results`. Each result contains a session summary without the session capability token or raw visitor identifier.
 
 ## 2. Send events
 
@@ -89,9 +111,23 @@ Example duration request:
 
 Success response (`201`) contains the event `id`, `event_type`, page fields, optional product, duration, and `created_at`. The token and internal session foreign key are not returned. Unknown/closed session tokens and events on another signed-in user's session are rejected.
 
-## 3. Checkout and session close
+## 3. Consent withdrawal and delivery diagnostics
+
+To stop analytics for an active session, call `POST /tracking/sessions/{id}/consent/`:
+
+```json
+{ "session_token": "opaque-session-token", "analytics_consent": false }
+```
+
+The server records the withdrawal time and rejects later events and predictions for that session. The browser also stops local collection and removes its visitor ID and telemetry buffer. Events collected before withdrawal remain available for the store's aggregate measurement, as described in the consent control.
+
+The browser may report a sanitized delivery error with `POST /tracking/delivery-errors/` and `{ "session_token": "...", "error_code": "NETWORK" }`. Allowed codes are `NETWORK`, `HTTP_4XX`, and `HTTP_5XX`; request URLs, tokens, visitor IDs, and error text are not included in the diagnostic record. Reporting is accepted only while session consent is active.
+
+## 4. Checkout and session close
 
 Authenticated checkout: `POST /orders/checkout/` with `Authorization: Bearer <access-token>`. Include the optional `session_token` alongside the existing checkout/shipping fields. A successful order marks the session `revenue: true`, sets `ended_at`, and records `PURCHASE_COMPLETED` on the server. Do not mark a purchase from a client-side thank-you page alone.
+
+Also send a unique `Idempotency-Key` header for each checkout attempt. A retry with the same key and shipping/session payload returns the original order without reserving stock or recording the purchase twice. Reusing a key with a different payload returns `409 IDEMPOTENCY_KEY_REUSED`. Keep the same key when retrying after a timeout; start a new key only for a new checkout attempt.
 
 If a session ends without checkout, call `POST /tracking/sessions/{id}/end/`:
 
@@ -101,7 +137,7 @@ If a session ends without checkout, call `POST /tracking/sessions/{id}/end/`:
 
 This closes the session and sets `revenue: false` if the outcome is still unknown. For sessions abandoned by closing the browser, backend rate calculations treat them as completed after `TRACKING_SESSION_TIMEOUT_MINUTES` of inactivity (30 minutes by default). Compose runs a cleanup worker every 60 seconds to materialize `ended_at` and `revenue: false` for training labels. Outside Compose, schedule `python manage.py close_inactive_sessions` periodically.
 
-## 4. Inspect candidate features (debug/admin integration)
+## 5. Inspect candidate features (debug/admin integration)
 
 `GET /tracking/sessions/{id}/features/`
 
@@ -219,4 +255,4 @@ The backend owns this initial configurable mapping; frontend must never send val
 
 `SpecialDay` is a proximity score: `1.0` on a configured special date, declining linearly to `0.0` at the edge of `SPECIAL_DAY_WINDOW_DAYS`. Black Friday (the day after the fourth Thursday of November) is included automatically. Add other dates through `SPECIAL_DAY_DATES` in `.env` if needed.
 
-The backend feature builder implements `store-session-v1`; its inference artifact is `model/xgboost/tracker_compatible_model.pkl`, reproducibly trained by `model/xgboost/train_tracker_model.py`. It uses the UCI source dataset's original class balance and excludes features whose meanings or encodings do not match the store's observations. `POST /predictions/sessions/{id}/predict/` returns `409` with `WAITING_FOR_SESSION_DATA`, `WAITING_FOR_HISTORY`, or `INCOMPLETE_SESSION_DATA` when scoring is premature. The admin reads readiness from the feature endpoint and disables Predict until ready. Any feature change requires a new contract/model version and evaluation.
+The backend feature builder implements `store-session-v1`; its inference artifact is `model/xgboost/tracker_compatible_model.pkl`, reproducibly trained by `model/xgboost/train_tracker_model.py`. It uses the UCI source dataset's original class balance and excludes features whose meanings or encodings do not match the store's observations. `model/xgboost/train_no_history_candidate.py` compares an offline candidate without `BounceRates` and `ExitRates` on the same completed-session UCI benchmark. That artifact is marked `deployed: false`; it is not an active-session model and the backend rejects its different feature contract. Store-based evaluation is still required before promotion. `POST /predictions/sessions/{id}/predict/` returns `409` with `WAITING_FOR_SESSION_DATA`, `WAITING_FOR_HISTORY`, or `INCOMPLETE_SESSION_DATA` when scoring is premature. The admin reads readiness from the feature endpoint and disables Predict until it is ready. Any feature change requires a new contract/model version and evaluation.

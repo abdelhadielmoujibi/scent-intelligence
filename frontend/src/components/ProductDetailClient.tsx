@@ -37,7 +37,7 @@ export function ProductDetailClient({ product, related }: ProductDetailClientPro
     ].filter(Boolean);
 
     addItem({
-      key: `${product.id}-${selectedSize.label}-${engraving}`,
+      key: `${product.id}-${selectedSize.label}-${customParts.join("-")}`,
       id: product.id,
       backendProductId: product.backendId,
       name: product.name,
@@ -213,6 +213,7 @@ export function ProductDetailClient({ product, related }: ProductDetailClientPro
             />
             <input
               type="text"
+              maxLength={80}
               value={giftNote}
               onChange={(e) => setGiftNote(e.target.value)}
               placeholder="OPTIONAL HANDWRITTEN GIFT MESSAGE"
@@ -224,6 +225,7 @@ export function ProductDetailClient({ product, related }: ProductDetailClientPro
           <div className="flex gap-3">
             <button
               onClick={handleAdd}
+              disabled={product.stock <= 0}
               className="flex-1 py-4 bg-black text-white text-xs uppercase tracking-[0.22em] font-semibold hover:bg-[#222222] transition flex items-center justify-center gap-2"
             >
               {addedBanner ? (
@@ -234,7 +236,7 @@ export function ProductDetailClient({ product, related }: ProductDetailClientPro
               ) : (
                 <>
                   <Plus className="w-4 h-4" />
-                  <span>Add to Bag — ${selectedSize.price}</span>
+                  <span>{product.stock > 0 ? `Add to Bag — $${selectedSize.price}` : "Out of Stock"}</span>
                 </>
               )}
             </button>

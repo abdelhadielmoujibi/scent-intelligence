@@ -53,7 +53,7 @@ interface ApiProduct {
 
 interface ApiSession {
   id: number;
-  session_token: string;
+  user?: number | null;
   visitor_type: string;
   browser?: string;
   operating_system?: string;
@@ -119,6 +119,52 @@ interface ApiModelMetrics {
   specificity?: number | null;
   mean_purchase_probability: number | null;
   confusion_matrix?: Record<string, number>;
+  store_evaluation?: {
+    model_version: string | null;
+    sample_size: number;
+    brier_score: number | null;
+    expected_calibration_error: number | null;
+    calibration_bins: Array<{ lower_bound: number; upper_bound: number; sample_size: number; mean_probability: number | null; observed_rate: number | null }>;
+    threshold_metrics: Array<{
+      threshold: number;
+      sample_size: number;
+      precision: number | null;
+      recall: number | null;
+      f1: number | null;
+      specificity: number | null;
+      is_deployed_threshold: boolean;
+    }>;
+    completed_sessions: number;
+    prediction_coverage: number | null;
+    prediction_coverage_count: number;
+    known_outcome_coverage: number | null;
+    outcome_purchase_rate: number | null;
+    rolling_30_day: Record<string, {
+      completed_sessions: number;
+      predictions: number;
+      mean_purchase_probability: number | null;
+      known_outcomes: number;
+      observed_purchase_rate: number | null;
+    }>;
+    mean_score_shift: number | null;
+    observed_purchase_rate_shift: number | null;
+    drift_note: string;
+  };
+  telemetry_coverage?: {
+    consented_sessions: number;
+    completed_sessions: number;
+    sessions_with_page_view: number;
+    sessions_with_page_duration: number;
+    completed_without_page_view: number;
+    completed_with_page_view_without_duration: number;
+    event_counts: Record<string, number>;
+    delivery_errors: number;
+    sessions_with_last_delivery_error_by_code: Record<string, number>;
+    historical_exit_page_views: Record<string, number>;
+    minimum_bounce_sessions: number;
+    minimum_exit_page_views: number;
+    readiness_note: string;
+  };
 }
 
 interface SessionFeatureContract {
@@ -160,7 +206,13 @@ function slugify(value: string): string {
 export default function AdminDashboardPage() {
   const { user, accessToken, authMode, isReady } = useAuth();
   const { previewOrders } = useCart();
-  const { session: currentSession, recentEvents, endSession } = useTracking();
+  const {
+    session: currentSession,
+    recentEvents,
+    endSession,
+    analyticsConsent,
+    deliveryDiagnostics,
+  } = useTracking();
 
   const [activeTab, setActiveTab] = useState<AdminTab>("ml");
   const [backendStatus, setBackendStatus] = useState<"checking" | "online" | "offline">("checking");
@@ -193,6 +245,14 @@ export default function AdminDashboardPage() {
   const [metrics, setMetrics] = useState<ApiModelMetrics | null>(null);
   const [predictions, setPredictions] = useState<ApiPredictionRow[]>([]);
   const [sessions, setSessions] = useState<ApiSession[]>([]);
+  const [sessionCount, setSessionCount] = useState(0);
+  const [sessionPage, setSessionPage] = useState(1);
+  const [sessionHasNext, setSessionHasNext] = useState(false);
+  const [sessionSearchInput, setSessionSearchInput] = useState("");
+  const [sessionQuery, setSessionQuery] = useState("");
+  const [sessionStatus, setSessionStatus] = useState("");
+  const [sessionVisitorType, setSessionVisitorType] = useState("");
+  const [sessionOutcome, setSessionOutcome] = useState("");
   const [selectedFeatures, setSelectedFeatures] = useState<{
     sessionId: number;
     data: SessionFeatureContract;
@@ -213,13 +273,19 @@ export default function AdminDashboardPage() {
       ? { Authorization: `Bearer ${accessToken}` }
       : {};
 
+    const sessionParams = new URLSearchParams({ page: String(sessionPage) });
+    if (sessionQuery) sessionParams.set("q", sessionQuery);
+    if (sessionStatus) sessionParams.set("status", sessionStatus);
+    if (sessionVisitorType) sessionParams.set("visitor_type", sessionVisitorType);
+    if (sessionOutcome) sessionParams.set("outcome", sessionOutcome);
+
     const [catRes, prodRes, ordRes, metRes, predRes, sessRes] = await Promise.allSettled([
       fetch("/api/catalog/categories"),
       fetch("/api/catalog/products"),
       accessToken ? fetch("/api/orders", { headers }) : Promise.resolve(null),
       accessToken ? fetch("/api/predictions/admin/model-metrics", { headers }) : Promise.resolve(null),
       accessToken ? fetch("/api/predictions/admin/predictions", { headers }) : Promise.resolve(null),
-      accessToken ? fetch("/api/tracking/sessions", { headers }) : Promise.resolve(null),
+      accessToken ? fetch(`/api/tracking/sessions?${sessionParams.toString()}`, { headers }) : Promise.resolve(null),
     ]);
 
     if (catRes.status === "fulfilled" && catRes.value.ok) {
@@ -264,10 +330,12 @@ export default function AdminDashboardPage() {
       const d = await sessRes.value.json().catch(() => []);
       const list = Array.isArray(d) ? d : Array.isArray(d?.results) ? d.results : [];
       setSessions(list);
+      setSessionCount(typeof d?.count === "number" ? d.count : list.length);
+      setSessionHasNext(Boolean(d?.next));
     }
 
     setBackendStatus(anyOnline ? "online" : "offline");
-  }, [accessToken]);
+  }, [accessToken, sessionOutcome, sessionPage, sessionQuery, sessionStatus, sessionVisitorType]);
 
   useEffect(() => {
     let active = true;
@@ -406,7 +474,6 @@ export default function AdminDashboardPage() {
     setErrorMsg(null);
     const headers: Record<string, string> = {};
     if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
-    if (currentSession?.session_token) headers["X-Session-Token"] = currentSession.session_token;
 
     const res = await fetch(`/api/tracking/sessions/${sessionId}/features`, { headers });
     if (res.ok) {
@@ -689,6 +756,65 @@ export default function AdminDashboardPage() {
               </div>
             )}
 
+            {metrics?.store_evaluation && (
+              <section className="border border-[#E5E5E5] p-6 space-y-5" aria-labelledby="store-evaluation-title">
+                <div className="border-b border-[#EFEFEF] pb-3">
+                  <h2 id="store-evaluation-title" className="text-xs uppercase tracking-[0.2em] font-semibold">Store Outcome Evaluation</h2>
+                  <p className="mt-1 text-[11px] text-[#767676]">Observed outcomes only · model {metrics.store_evaluation.model_version || "unavailable"} · n={metrics.store_evaluation.sample_size}</p>
+                </div>
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                  <div className="bg-[#FAFAFA] p-4"><div className="text-[10px] uppercase text-[#767676]">Prediction coverage</div><div className="mt-1 text-lg">{metrics.store_evaluation.prediction_coverage == null ? "—" : `${(metrics.store_evaluation.prediction_coverage * 100).toFixed(1)}%`}</div><div className="text-[10px] text-[#767676]">{metrics.store_evaluation.prediction_coverage_count} / {metrics.store_evaluation.completed_sessions}</div></div>
+                  <div className="bg-[#FAFAFA] p-4"><div className="text-[10px] uppercase text-[#767676]">Known outcome coverage</div><div className="mt-1 text-lg">{metrics.store_evaluation.known_outcome_coverage == null ? "—" : `${(metrics.store_evaluation.known_outcome_coverage * 100).toFixed(1)}%`}</div></div>
+                  <div className="bg-[#FAFAFA] p-4"><div className="text-[10px] uppercase text-[#767676]">Brier score</div><div className="mt-1 text-lg">{metrics.store_evaluation.brier_score?.toFixed(3) ?? "—"}</div></div>
+                  <div className="bg-[#FAFAFA] p-4"><div className="text-[10px] uppercase text-[#767676]">Calibration error</div><div className="mt-1 text-lg">{metrics.store_evaluation.expected_calibration_error == null ? "—" : `${(metrics.store_evaluation.expected_calibration_error * 100).toFixed(1)}%`}</div></div>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-[620px] text-left text-[11px]">
+                    <thead><tr className="border-b border-[#E5E5E5] text-[#767676]"><th className="py-2 pr-3">Threshold</th><th className="py-2 pr-3">Sample</th><th className="py-2 pr-3">Precision</th><th className="py-2 pr-3">Recall</th><th className="py-2 pr-3">F1</th><th className="py-2">Specificity</th></tr></thead>
+                    <tbody>{metrics.store_evaluation.threshold_metrics.map((row) => (
+                      <tr key={row.threshold} className="border-b border-[#F0F0F0]">
+                        <td className="py-2 pr-3 font-mono">{(row.threshold * 100).toFixed(0)}%{row.is_deployed_threshold ? " · deployed" : ""}</td>
+                        <td className="py-2 pr-3">{row.sample_size}</td>
+                        <td className="py-2 pr-3">{row.precision == null ? "—" : `${(row.precision * 100).toFixed(1)}%`}</td>
+                        <td className="py-2 pr-3">{row.recall == null ? "—" : `${(row.recall * 100).toFixed(1)}%`}</td>
+                        <td className="py-2 pr-3">{row.f1 == null ? "—" : `${(row.f1 * 100).toFixed(1)}%`}</td>
+                        <td className="py-2">{row.specificity == null ? "—" : `${(row.specificity * 100).toFixed(1)}%`}</td>
+                      </tr>
+                    ))}</tbody>
+                  </table>
+                </div>
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 text-[10px] text-[#555555]">
+                  <div><h3 className="mb-2 uppercase tracking-[0.16em] text-[#767676]">Calibration by probability band</h3>{metrics.store_evaluation.calibration_bins.map((bin) => <div key={bin.lower_bound} className="flex justify-between border-b border-[#F0F0F0] py-1"><span>{(bin.lower_bound * 100).toFixed(0)}–{(bin.upper_bound * 100).toFixed(0)}% · n={bin.sample_size}</span><span>{bin.mean_probability == null ? "—" : `${(bin.mean_probability * 100).toFixed(1)}%`} predicted / {bin.observed_rate == null ? "—" : `${(bin.observed_rate * 100).toFixed(1)}%`} observed</span></div>)}</div>
+                  <div>
+                    <h3 className="mb-2 uppercase tracking-[0.16em] text-[#767676]">Consecutive 30-day windows</h3>
+                    {(["recent_30_days", "previous_30_days"] as const).map((windowName) => {
+                      const window = metrics.store_evaluation?.rolling_30_day[windowName];
+                      return <p key={windowName} className="mb-1">{windowName === "recent_30_days" ? "Recent" : "Previous"}: {window?.predictions ?? 0} scored / {window?.completed_sessions ?? 0} completed; {window?.known_outcomes ?? 0} known outcomes; mean score {window?.mean_purchase_probability == null ? "n/a" : `${(window.mean_purchase_probability * 100).toFixed(1)}%`}; observed purchases {window?.observed_purchase_rate == null ? "n/a" : `${(window.observed_purchase_rate * 100).toFixed(1)}%`}.</p>;
+                    })}
+                    <p className="mt-2">Mean score shift: {metrics.store_evaluation.mean_score_shift == null ? "not enough scored visits" : `${metrics.store_evaluation.mean_score_shift >= 0 ? "+" : ""}${(metrics.store_evaluation.mean_score_shift * 100).toFixed(1)} percentage points`}.</p>
+                    <p>Observed purchase-rate shift: {metrics.store_evaluation.observed_purchase_rate_shift == null ? "not enough known outcomes" : `${metrics.store_evaluation.observed_purchase_rate_shift >= 0 ? "+" : ""}${(metrics.store_evaluation.observed_purchase_rate_shift * 100).toFixed(1)} percentage points`}.</p>
+                    <p className="mt-2 text-[#767676]">{metrics.store_evaluation.drift_note}</p>
+                  </div>
+                </div>
+              </section>
+            )}
+
+            {metrics?.telemetry_coverage && (
+              <section className="border border-[#E5E5E5] p-6 space-y-4" aria-labelledby="telemetry-coverage-title">
+                <div className="border-b border-[#EFEFEF] pb-3"><h2 id="telemetry-coverage-title" className="text-xs uppercase tracking-[0.2em] font-semibold">Consented Telemetry Coverage</h2><p className="mt-1 text-[11px] text-[#767676]">Aggregate counts only; no session tokens, visitor IDs, search text, or page paths.</p></div>
+                <div className="grid grid-cols-2 lg:grid-cols-5 gap-3 text-xs">
+                  <div className="bg-[#FAFAFA] p-3"><div className="text-[10px] text-[#767676]">Consented sessions</div><div className="mt-1 text-lg">{metrics.telemetry_coverage.consented_sessions}</div></div>
+                  <div className="bg-[#FAFAFA] p-3"><div className="text-[10px] text-[#767676]">Sessions with page views</div><div className="mt-1 text-lg">{metrics.telemetry_coverage.sessions_with_page_view}</div></div>
+                  <div className="bg-[#FAFAFA] p-3"><div className="text-[10px] text-[#767676]">Sessions with durations</div><div className="mt-1 text-lg">{metrics.telemetry_coverage.sessions_with_page_duration}</div></div>
+                  <div className="bg-[#FAFAFA] p-3"><div className="text-[10px] text-[#767676]">Completed, no page view</div><div className="mt-1 text-lg">{metrics.telemetry_coverage.completed_without_page_view}</div></div>
+                  <div className="bg-[#FAFAFA] p-3"><div className="text-[10px] text-[#767676]">Viewed, no duration</div><div className="mt-1 text-lg">{metrics.telemetry_coverage.completed_with_page_view_without_duration}</div></div>
+                </div>
+                <div className="flex flex-wrap gap-x-6 gap-y-2 text-[11px] text-[#555555]"><span>Delivery errors: <strong>{metrics.telemetry_coverage.delivery_errors}</strong></span>{Object.entries(metrics.telemetry_coverage.sessions_with_last_delivery_error_by_code).map(([code, total]) => <span key={code}>Last error {code}: <strong>{total} sessions</strong></span>)}<span>History minimums: {metrics.telemetry_coverage.minimum_bounce_sessions} prior sessions / {metrics.telemetry_coverage.minimum_exit_page_views} page views</span></div>
+                <div className="flex flex-wrap gap-2 text-[10px]">{Object.entries(metrics.telemetry_coverage.event_counts).map(([event, total]) => <span key={event} className="border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-1">{event}: {total}</span>)}</div>
+                <p className="text-[10px] text-[#767676]">{metrics.telemetry_coverage.readiness_note}</p>
+              </section>
+            )}
+
             {/* Live Client Session Telemetry Buffer */}
             <div className="border border-[#E5E5E5] p-6 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#EFEFEF] pb-4">
@@ -701,23 +827,32 @@ export default function AdminDashboardPage() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <div className="text-[11px] font-mono bg-[#FAFAFA] border border-[#E5E5E5] px-3 py-1.5">
-                    {currentSession?.session_token || "No active session"} ·{" "}
-                    {currentSession?.backendConnected ? "Synced to Django" : "Local Telemetry Buffer"}
+                  <div className="text-[11px] bg-[#FAFAFA] border border-[#E5E5E5] px-3 py-1.5">
+                    Analytics {analyticsConsent === "granted" ? "enabled" : analyticsConsent === "denied" ? "off" : "not selected"} |{" "}
+                    {currentSession?.backendConnected ? "Synced to Django" : currentSession ? "Local Telemetry Buffer" : "No active session"}
                   </div>
-                  <button
+                  {currentSession && analyticsConsent === "granted" && <button
                     type="button"
                     onClick={() => void endSession()}
                     className="px-3 py-1.5 border border-black text-[10px] uppercase tracking-[0.16em] hover:bg-black hover:text-white transition"
                   >
                     End Session
-                  </button>
+                  </button>}
                 </div>
               </div>
 
+              <div className="flex flex-wrap gap-x-5 gap-y-1 text-[10px] text-[#767676]">
+                <span>Delivery attempts: {deliveryDiagnostics.attempts}</span>
+                <span>Delivered: {deliveryDiagnostics.delivered}</span>
+                <span>Errors: {deliveryDiagnostics.errors}</span>
+                {deliveryDiagnostics.lastErrorCode && <span>Last error: {deliveryDiagnostics.lastErrorCode} at {deliveryDiagnostics.lastErrorAt ? new Date(deliveryDiagnostics.lastErrorAt).toLocaleTimeString() : "unknown time"}</span>}
+              </div>
+
               {recentEvents.length === 0 ? (
-                <p className="text-xs text-[#767676] py-3">
-                  Browse products, search fragrances, or add items to your bag to populate live session events.
+                <p className="text-xs text-[#767676] py-3" role="status">
+                  {analyticsConsent === "granted"
+                    ? "Browse products, search fragrances, or add items to your bag to populate live session events."
+                    : "Optional analytics are off until enabled in Privacy Settings; shopping and checkout continue normally."}
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -757,7 +892,7 @@ export default function AdminDashboardPage() {
             <div className="border border-[#E5E5E5] p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <h2 className="text-xs uppercase tracking-[0.2em] font-semibold">
-                  Tracked Sessions &amp; Feature Inspection ({sessions.length})
+                  Tracked Sessions &amp; Feature Inspection ({sessionCount})
                 </h2>
                 <span className="text-[11px] text-[#767676]">
                   Source: <code className="bg-[#F4F4F4] px-1">GET /api/tracking/sessions/</code> &amp;{" "}
@@ -765,9 +900,90 @@ export default function AdminDashboardPage() {
                 </span>
               </div>
 
+              <form
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 border-b border-[#EFEFEF] pb-4"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  setSessionPage(1);
+                  setSessionQuery(sessionSearchInput.trim());
+                }}
+              >
+                <label className="text-[10px] uppercase tracking-[0.14em] text-[#767676]">
+                  Session ID
+                  <input
+                    type="number"
+                    min="1"
+                    value={sessionSearchInput}
+                    onChange={(event) => setSessionSearchInput(event.target.value)}
+                    placeholder="Search ID"
+                    className="mt-1 w-full border border-[#D4D4D4] bg-white px-3 py-2 text-xs normal-case tracking-normal text-black"
+                  />
+                </label>
+                <label className="text-[10px] uppercase tracking-[0.14em] text-[#767676]">
+                  Session
+                  <select
+                    value={sessionStatus}
+                    onChange={(event) => { setSessionPage(1); setSessionStatus(event.target.value); }}
+                    className="mt-1 w-full border border-[#D4D4D4] bg-white px-3 py-2 text-xs normal-case tracking-normal text-black"
+                  >
+                    <option value="">All sessions</option>
+                    <option value="active">Active</option>
+                    <option value="completed">Completed</option>
+                  </select>
+                </label>
+                <label className="text-[10px] uppercase tracking-[0.14em] text-[#767676]">
+                  Visitor
+                  <select
+                    value={sessionVisitorType}
+                    onChange={(event) => { setSessionPage(1); setSessionVisitorType(event.target.value); }}
+                    className="mt-1 w-full border border-[#D4D4D4] bg-white px-3 py-2 text-xs normal-case tracking-normal text-black"
+                  >
+                    <option value="">All visitor types</option>
+                    <option value="New_Visitor">New</option>
+                    <option value="Returning_Visitor">Returning</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </label>
+                <label className="text-[10px] uppercase tracking-[0.14em] text-[#767676]">
+                  Outcome
+                  <select
+                    value={sessionOutcome}
+                    onChange={(event) => { setSessionPage(1); setSessionOutcome(event.target.value); }}
+                    className="mt-1 w-full border border-[#D4D4D4] bg-white px-3 py-2 text-xs normal-case tracking-normal text-black"
+                  >
+                    <option value="">All outcomes</option>
+                    <option value="purchased">Purchased</option>
+                    <option value="no_purchase">No purchase</option>
+                    <option value="unknown">Pending</option>
+                  </select>
+                </label>
+                <div className="flex items-end gap-2">
+                  <button
+                    type="submit"
+                    className="px-4 py-2 bg-black text-white text-[10px] uppercase tracking-[0.14em]"
+                  >
+                    Search
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSessionSearchInput("");
+                      setSessionQuery("");
+                      setSessionStatus("");
+                      setSessionVisitorType("");
+                      setSessionOutcome("");
+                      setSessionPage(1);
+                    }}
+                    className="px-3 py-2 border border-[#D4D4D4] text-[10px] uppercase tracking-[0.14em]"
+                  >
+                    Clear
+                  </button>
+                </div>
+              </form>
+
               {sessions.length === 0 ? (
                 <p className="text-xs text-[#767676]">
-                  No backend sessions loaded yet. Start the Django backend and sign in with your account (mode: {authMode || "guest"}).
+                  No sessions match these filters. Sign in as an admin to review all visitors (current mode: {authMode || "guest"}).
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -828,6 +1044,28 @@ export default function AdminDashboardPage() {
                 </div>
               )}
 
+              <div className="flex items-center justify-between border-t border-[#EFEFEF] pt-4 text-[11px] text-[#767676]">
+                <span>Page {sessionPage} · {sessionCount} session(s)</span>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    disabled={sessionPage <= 1}
+                    onClick={() => setSessionPage((page) => Math.max(1, page - 1))}
+                    className="px-3 py-1.5 border border-[#D4D4D4] disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!sessionHasNext}
+                    onClick={() => setSessionPage((page) => page + 1)}
+                    className="px-3 py-1.5 border border-[#D4D4D4] disabled:opacity-40"
+                  >
+                    Next
+                  </button>
+                </div>
+              </div>
+
               {selectedFeatures && (
                 <div className="border border-black bg-[#FAFAFA] p-5 space-y-4">
                   <div className="flex items-center justify-between">
@@ -886,7 +1124,7 @@ export default function AdminDashboardPage() {
                           Model: {p.model_version || "default"}
                         </div>
                         {p.suggested_strategy && <div className="mt-3 border-t border-[#EFEFEF] pt-3 space-y-1">
-                          <div className="text-[10px] uppercase tracking-[0.14em] text-[#555555]">Suggested next step · {p.suggested_strategy.label}</div>
+                          <div className="text-[10px] uppercase tracking-[0.14em] text-[#555555]">Admin-only suggestion · {p.suggested_strategy.label}</div>
                           <p className="text-[11px] leading-relaxed text-[#666666]">{p.suggested_strategy.detail}</p>
                         </div>}
                       </div>

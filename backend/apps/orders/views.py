@@ -1,4 +1,7 @@
+import hashlib
+import json
 from decimal import Decimal
+from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import F
 from django.shortcuts import get_object_or_404
@@ -19,9 +22,45 @@ class CheckoutView(APIView):
         data = CheckoutSerializer(data=request.data); data.is_valid(raise_exception=True)
         values = dict(data.validated_data)
         session_token = values.pop("session_token", None)
+
+        idempotency_key = request.headers.get("Idempotency-Key", "").strip()
+        if not idempotency_key or len(idempotency_key) > 64:
+            return Response(
+                {"detail": "A valid Idempotency-Key header is required.", "code": "INVALID_IDEMPOTENCY_KEY"},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        request_fingerprint = hashlib.sha256(
+            json.dumps(
+                {"checkout": values, "session_token": session_token},
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode("utf-8")
+        ).hexdigest()
+
+        # Serialize checkouts for one account so concurrent requests with the same
+        # key cannot both reserve stock or create an order.
+        locked_user = get_user_model().objects.select_for_update().get(pk=request.user.pk)
+        previous_order = (
+            Order.objects.prefetch_related("items")
+            .filter(user=locked_user, idempotency_key=idempotency_key)
+            .first()
+        )
+        if previous_order:
+            if previous_order.request_fingerprint != request_fingerprint:
+                return Response(
+                    {"detail": "This Idempotency-Key was already used for a different checkout.", "code": "IDEMPOTENCY_KEY_REUSED"},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            return Response(OrderSerializer(previous_order).data, status=status.HTTP_200_OK)
+
         shopping_session = None
         if session_token:
-            shopping_session = get_object_or_404(ShoppingSession, session_token=session_token)
+            shopping_session = get_object_or_404(
+                ShoppingSession,
+                session_token=session_token,
+                analytics_consent=True,
+                consent_withdrawn_at__isnull=True,
+            )
             if shopping_session.user_id and shopping_session.user_id != request.user.id:
                 return Response({"detail": "This session belongs to another customer."}, status=403)
             if shopping_session.ended_at or shopping_session.revenue is True:
@@ -35,12 +74,18 @@ class CheckoutView(APIView):
             product = locked.get(item.product_id)
             if not product or not product.is_active: return Response({"detail": "A cart product is no longer available."}, status=400)
             if item.quantity > product.stock: return Response({"detail": f"Insufficient stock for {product.name}.", "available": product.stock}, status=400)
-            lines.append((product, item.quantity, product.price * item.quantity))
+            lines.append((product, item.quantity, product.price * item.quantity, item.custom_note))
         total = sum((line[2] for line in lines), Decimal("0.00"))
-        order = Order.objects.create(user=request.user, total=total, **values)
-        for product, quantity, subtotal in lines:
+        order = Order.objects.create(
+            user=locked_user,
+            total=total,
+            idempotency_key=idempotency_key,
+            request_fingerprint=request_fingerprint,
+            **values,
+        )
+        for product, quantity, subtotal, custom_note in lines:
             OrderItem.objects.create(order=order, product=product, product_name=product.name, product_brand=product.brand,
-                                     unit_price=product.price, quantity=quantity, subtotal=subtotal)
+                                     custom_note=custom_note, unit_price=product.price, quantity=quantity, subtotal=subtotal)
             product.stock -= quantity; product.save(update_fields=["stock"])
         cart.items.all().delete()
         if shopping_session:

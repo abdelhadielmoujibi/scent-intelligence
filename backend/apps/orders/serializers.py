@@ -2,7 +2,7 @@ from rest_framework import serializers
 from .models import Order, OrderItem
 
 class OrderItemSerializer(serializers.ModelSerializer):
-    class Meta: model = OrderItem; fields = ("id", "product", "product_name", "product_brand", "unit_price", "quantity", "subtotal")
+    class Meta: model = OrderItem; fields = ("id", "product", "product_name", "product_brand", "custom_note", "unit_price", "quantity", "subtotal")
 
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)

@@ -7,16 +7,21 @@ from .utils import classify_user_agent, hash_visitor_id
 
 class ShoppingSessionSerializer(serializers.ModelSerializer):
     visitor_id = serializers.UUIDField(write_only=True, required=False)
+    analytics_consent = serializers.BooleanField(write_only=True, required=True)
     region = serializers.CharField(max_length=2, required=False, allow_blank=True)
     timezone_name = serializers.CharField(max_length=64, required=False)
     class Meta:
         model = ShoppingSession
-        fields = ("id", "session_token", "visitor_id", "visitor_type", "operating_system", "browser", "region", "traffic_type", "timezone_name", "started_at", "ended_at", "revenue")
+        fields = ("id", "session_token", "visitor_id", "analytics_consent", "visitor_type", "operating_system", "browser", "region", "traffic_type", "timezone_name", "started_at", "ended_at", "revenue")
         read_only_fields = ("id", "session_token", "visitor_type", "operating_system", "browser", "started_at", "ended_at", "revenue")
     def validate_region(self, value):
         value = value.strip().upper()
         if value and (len(value) != 2 or not value.isalpha() or not value.isascii()):
             raise serializers.ValidationError("Use a coarse two-letter region code, such as MA.")
+        return value
+    def validate_analytics_consent(self, value):
+        if not value:
+            raise serializers.ValidationError("Optional analytics requires an explicit opt-in.")
         return value
     def validate_timezone_name(self, value):
         try:
@@ -31,9 +36,11 @@ class ShoppingSessionSerializer(serializers.ModelSerializer):
         user = validated_data.get("user")
         existing_visit = False
         if user:
-            existing_visit = ShoppingSession.objects.filter(user=user).exists()
+            existing_visit = ShoppingSession.objects.filter(user=user, analytics_consent=True).exists()
         if visitor_key:
-            existing_visit = existing_visit or ShoppingSession.objects.filter(visitor_id_hash=visitor_key).exists()
+            existing_visit = existing_visit or ShoppingSession.objects.filter(
+                visitor_id_hash=visitor_key, analytics_consent=True
+            ).exists()
         if existing_visit:
             visitor_type = ShoppingSession.VisitorType.RETURNING
         elif user or visitor_key:
@@ -48,6 +55,28 @@ class ShoppingSessionSerializer(serializers.ModelSerializer):
             operating_system=operating_system,
             browser=browser,
             **validated_data,
+        )
+
+
+class SessionListSerializer(serializers.ModelSerializer):
+    """Safe session summary for owner and admin list responses."""
+
+    class Meta:
+        model = ShoppingSession
+        fields = (
+            "id",
+            "user",
+            "visitor_type",
+            "operating_system",
+            "browser",
+            "region",
+            "traffic_type",
+            "started_at",
+            "ended_at",
+            "revenue",
+            "predicted_purchase",
+            "purchase_probability",
+            "model_version",
         )
 
 class SessionEventSerializer(serializers.ModelSerializer):
@@ -84,6 +113,8 @@ class SessionEventSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("This session belongs to another customer.")
         if session.ended_at:
             raise serializers.ValidationError("Session is already closed.")
+        if not session.analytics_consent or session.consent_withdrawn_at:
+            raise serializers.ValidationError("Tracking consent is not active for this session.")
         self._session = session
         return value
     def create(self, validated_data):

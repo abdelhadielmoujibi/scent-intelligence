@@ -93,7 +93,7 @@ def _historical_page_rates(session, as_of, page_types):
         .values("page_type")[:1]
     )
     complete_sessions = (
-        ShoppingSession.objects.exclude(pk=session.pk)
+        ShoppingSession.objects.filter(analytics_consent=True).exclude(pk=session.pk)
         .filter(started_at__lt=as_of)
         .annotate(
             last_activity=Coalesce(

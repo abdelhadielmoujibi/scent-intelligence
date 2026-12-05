@@ -39,7 +39,18 @@ interface TrackingSessionState {
   visitor_type: string;
   started_at: string;
   backendConnected: boolean;
+  analyticsConsent: true;
   ownerUserId?: number | string | null;
+}
+
+export type AnalyticsConsent = "unknown" | "granted" | "denied";
+
+interface TelemetryDeliveryDiagnostics {
+  attempts: number;
+  delivered: number;
+  errors: number;
+  lastErrorCode: string | null;
+  lastErrorAt: string | null;
 }
 
 interface TrackEventInput {
@@ -53,6 +64,10 @@ interface TrackEventInput {
 interface TrackingContextValue {
   session: TrackingSessionState | null;
   recentEvents: LocalTelemetryEvent[];
+  analyticsConsent: AnalyticsConsent;
+  consentReady: boolean;
+  deliveryDiagnostics: TelemetryDeliveryDiagnostics;
+  setAnalyticsConsent: (choice: Exclude<AnalyticsConsent, "unknown">) => void;
   trackEvent: (input: TrackEventInput) => void;
   resolveVerifiedProductId: (slugOrId: string) => number | null;
   endSession: () => Promise<void>;
@@ -62,6 +77,7 @@ interface TrackingContextValue {
 const VISITOR_KEY = "abir_visitor_uuid_v1";
 const SESSION_KEY = "abir_tracking_session_v1";
 const EVENTS_KEY = "abir_tracking_events_v1";
+const CONSENT_KEY = "abir_analytics_consent_v1";
 
 function readStoredEvents(sessionToken: string): LocalTelemetryEvent[] {
   try {
@@ -91,6 +107,22 @@ function writeStoredEvents(sessionToken: string, events: LocalTelemetryEvent[]) 
   }
 }
 
+function clearTrackingStorage(includeVisitor = true) {
+  try {
+    sessionStorage.removeItem(SESSION_KEY);
+    sessionStorage.removeItem(EVENTS_KEY);
+  } catch {
+    // Analytics storage is optional.
+  }
+  if (includeVisitor) {
+    try {
+      localStorage.removeItem(VISITOR_KEY);
+    } catch {
+      // Analytics storage is optional.
+    }
+  }
+}
+
 const TrackingContext = createContext<TrackingContextValue | null>(null);
 
 export function inferPageType(pathname: string): TrackingPageType {
@@ -117,9 +149,19 @@ function sanitizePath(raw: string): string {
 
 export function TrackingProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname() || "/";
-  const { user, accessToken, authMode } = useAuth();
+  const { user, accessToken, authMode, isReady } = useAuth();
   const [session, setSession] = useState<TrackingSessionState | null>(null);
   const [recentEvents, setRecentEvents] = useState<LocalTelemetryEvent[]>([]);
+  const [analyticsConsent, setAnalyticsConsentState] = useState<AnalyticsConsent>("unknown");
+  const [consentReady, setConsentReady] = useState(false);
+  const [routeActivation, setRouteActivation] = useState(0);
+  const [deliveryDiagnostics, setDeliveryDiagnostics] = useState<TelemetryDeliveryDiagnostics>({
+    attempts: 0,
+    delivered: 0,
+    errors: 0,
+    lastErrorCode: null,
+    lastErrorAt: null,
+  });
 
   const sessionRef = useRef<TrackingSessionState | null>(null);
   const verifiedCatalogMapRef = useRef<Map<string, number>>(new Map());
@@ -130,10 +172,27 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
   } | null>(null);
   const purchasedRef = useRef<boolean>(false);
   const lastAuthUserIdRef = useRef<number | string | null>(null);
+  const authIdentityInitializedRef = useRef(false);
+  const sessionCreationRef = useRef<Promise<TrackingSessionState | null> | null>(null);
+  const consentRef = useRef<AnalyticsConsent>("unknown");
 
   useEffect(() => {
     sessionRef.current = session;
   }, [session]);
+
+  useEffect(() => {
+    let storedChoice: AnalyticsConsent = "unknown";
+    try {
+      const saved = localStorage.getItem(CONSENT_KEY);
+      if (saved === "granted" || saved === "denied") storedChoice = saved;
+    } catch {
+      // Ask again if the browser cannot persist the choice.
+    }
+    if (storedChoice !== "granted") clearTrackingStorage();
+    consentRef.current = storedChoice;
+    setAnalyticsConsentState(storedChoice);
+    setConsentReady(true);
+  }, []);
 
   // Resolve verified numeric backend Product IDs from GET /api/catalog/products
   useEffect(() => {
@@ -178,110 +237,223 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
   );
 
   const createOrResumeSession = useCallback(
-    async (forceNew = false): Promise<TrackingSessionState> => {
-      try {
-        let visitorId = localStorage.getItem(VISITOR_KEY);
-        if (!visitorId) {
-          visitorId = crypto.randomUUID();
-          localStorage.setItem(VISITOR_KEY, visitorId);
-        }
+    async (forceNew = false): Promise<TrackingSessionState | null> => {
+      if (!consentReady || analyticsConsent !== "granted" || !isReady) return null;
+      if (forceNew && sessionCreationRef.current) await sessionCreationRef.current;
+      else if (!forceNew && sessionCreationRef.current) return sessionCreationRef.current;
 
-        if (forceNew) {
-          sessionStorage.removeItem(EVENTS_KEY);
-        } else {
-          const existingRaw = sessionStorage.getItem(SESSION_KEY);
-          if (existingRaw) {
-            const parsed = JSON.parse(existingRaw) as TrackingSessionState;
-            if (parsed?.session_token) {
-              return parsed;
+      const request = (async (): Promise<TrackingSessionState | null> => {
+        try {
+          let visitorId: string | null = null;
+          try {
+            visitorId = localStorage.getItem(VISITOR_KEY);
+          } catch {
+            // A fresh in-memory pseudonym is sufficient for this visit.
+          }
+          if (!visitorId) {
+            visitorId = crypto.randomUUID();
+            try {
+              localStorage.setItem(VISITOR_KEY, visitorId);
+            } catch {
+              // Do not block shopping when storage is unavailable.
             }
           }
+
+          if (forceNew) {
+            clearTrackingStorage(false);
+          } else {
+            try {
+              const existingRaw = sessionStorage.getItem(SESSION_KEY);
+              if (existingRaw) {
+                const parsed = JSON.parse(existingRaw) as TrackingSessionState;
+                const ownerMatches = String(parsed.ownerUserId ?? "") === String(user?.id ?? "");
+                if (parsed?.session_token && parsed.analyticsConsent === true && parsed.backendConnected && ownerMatches) {
+                  return parsed;
+                }
+              }
+            } catch {
+              clearTrackingStorage(false);
+            }
+          }
+
+          const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+          const res = await fetch("/api/tracking/sessions", {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              ...(accessToken && authMode === "backend"
+                ? { Authorization: `Bearer ${accessToken}` }
+                : {}),
+            },
+            body: JSON.stringify({
+              visitor_id: visitorId,
+              traffic_type: "direct",
+              timezone_name: tz,
+              analytics_consent: true,
+            }),
+          });
+
+          if (consentRef.current !== "granted") {
+            if (res.ok) {
+              const created = await res.json().catch(() => null) as { id?: number; session_token?: string } | null;
+              if (created?.id && created.session_token) {
+                void fetch(`/api/tracking/sessions/${created.id}/consent`, {
+                  method: "POST",
+                  headers: {
+                    "Content-Type": "application/json",
+                    ...(accessToken && authMode === "backend" ? { Authorization: `Bearer ${accessToken}` } : {}),
+                  },
+                  body: JSON.stringify({ session_token: created.session_token, analytics_consent: false }),
+                }).catch(() => {});
+              }
+            }
+            return null;
+          }
+
+          if (res.ok) {
+            const data = (await res.json()) as {
+              id: number;
+              session_token: string;
+              visitor_type: string;
+              started_at: string;
+            };
+            const nextSession: TrackingSessionState = {
+              id: data.id,
+              session_token: data.session_token,
+              visitor_type: data.visitor_type,
+              started_at: data.started_at,
+              backendConnected: true,
+              analyticsConsent: true,
+              ownerUserId: user?.id ?? null,
+            };
+            try {
+              sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
+            } catch {
+              // Keep the session in memory for this page view.
+            }
+            purchasedRef.current = false;
+            return nextSession;
+          }
+        } catch {
+          // Fall through to an in-memory preview session while the API is unavailable.
         }
 
-        const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-        const res = await fetch("/api/tracking/sessions", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            ...(accessToken && authMode === "backend"
-              ? { Authorization: `Bearer ${accessToken}` }
-              : {}),
-          },
-          body: JSON.stringify({
-            visitor_id: visitorId,
-            traffic_type: "direct",
-            timezone_name: tz,
-          }),
-        });
-
-        if (res.ok) {
-          const data = (await res.json()) as {
-            id: number;
-            session_token: string;
-            visitor_type: string;
-            started_at: string;
-          };
-          const nextSession: TrackingSessionState = {
-            id: data.id,
-            session_token: data.session_token,
-            visitor_type: data.visitor_type,
-            started_at: data.started_at,
-            backendConnected: true,
-            ownerUserId: user?.id ?? null,
-          };
-          sessionStorage.setItem(SESSION_KEY, JSON.stringify(nextSession));
-          purchasedRef.current = false;
-          return nextSession;
+        if (consentRef.current !== "granted") return null;
+        const fallbackSession: TrackingSessionState = {
+          id: null,
+          session_token: `preview-${crypto.randomUUID()}`,
+          visitor_type: "New_Visitor",
+          started_at: new Date().toISOString(),
+          backendConnected: false,
+          analyticsConsent: true,
+          ownerUserId: user?.id ?? null,
+        };
+        try {
+          sessionStorage.setItem(SESSION_KEY, JSON.stringify(fallbackSession));
+        } catch {
+          // Keep the local session in memory for this page view.
         }
-      } catch {
-        // Fall through to local preview session
+        purchasedRef.current = false;
+        return fallbackSession;
+      })();
+
+      sessionCreationRef.current = request;
+      try {
+        return await request;
+      } finally {
+        if (sessionCreationRef.current === request) sessionCreationRef.current = null;
       }
-
-      const fallbackSession: TrackingSessionState = {
-        id: null,
-        session_token: `preview-${crypto.randomUUID()}`,
-        visitor_type: "New_Visitor",
-        started_at: new Date().toISOString(),
-        backendConnected: false,
-        ownerUserId: user?.id ?? null,
-      };
-      sessionStorage.setItem(SESSION_KEY, JSON.stringify(fallbackSession));
-      purchasedRef.current = false;
-      return fallbackSession;
     },
-    [accessToken, authMode, user]
+    [accessToken, analyticsConsent, authMode, consentReady, isReady, user?.id]
   );
 
-  // Initialize session on mount & reset cleanly only on account sign-out / account switch
+  // Sessions begin only after optional analytics consent and auth state are known.
   useEffect(() => {
+    if (!consentReady || analyticsConsent !== "granted" || !isReady) {
+      sessionRef.current = null;
+      setSession(null);
+      setRecentEvents([]);
+      lastTrackedRouteRef.current = null;
+      return;
+    }
+
     let active = true;
     const prevUserId = lastAuthUserIdRef.current;
     const currentUserId = user?.id ?? null;
+    const identityChanged = authIdentityInitializedRef.current && String(prevUserId ?? "") !== String(currentUserId ?? "");
+    authIdentityInitializedRef.current = true;
     lastAuthUserIdRef.current = currentUserId;
-
-    const currentSessionOwner = sessionRef.current?.ownerUserId ?? null;
-    const signedOutOwnedSession =
-      currentSessionOwner !== null && currentUserId === null;
-    const switchedUser =
-      prevUserId !== null &&
-      currentUserId !== null &&
-      String(prevUserId) !== String(currentUserId);
-
-    const forceReset = signedOutOwnedSession || switchedUser;
+    const forceReset = identityChanged;
 
     void createOrResumeSession(forceReset).then((next) => {
-      if (!active) return;
+      if (!active || !next) return;
+      sessionRef.current = next;
       setSession(next);
       setRecentEvents(forceReset ? [] : readStoredEvents(next.session_token));
+      setDeliveryDiagnostics({ attempts: 0, delivered: 0, errors: 0, lastErrorCode: null, lastErrorAt: null });
     });
 
     return () => {
       active = false;
     };
-  }, [createOrResumeSession, user?.id]);
+  }, [analyticsConsent, consentReady, createOrResumeSession, isReady, user?.id]);
+
+  const setAnalyticsConsent = useCallback((choice: Exclude<AnalyticsConsent, "unknown">) => {
+    const currentSession = sessionRef.current;
+    try {
+      localStorage.setItem(CONSENT_KEY, choice);
+    } catch {
+      // The choice remains active for this page view if storage is unavailable.
+    }
+    consentRef.current = choice;
+    setAnalyticsConsentState(choice);
+    setConsentReady(true);
+
+    if (choice === "denied") {
+      sessionCreationRef.current = null;
+      sessionRef.current = null;
+      setSession(null);
+      setRecentEvents([]);
+      lastTrackedRouteRef.current = null;
+      purchasedRef.current = false;
+      clearTrackingStorage();
+      if (currentSession?.backendConnected && currentSession.id) {
+        void fetch(`/api/tracking/sessions/${currentSession.id}/consent`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken && authMode === "backend" ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          body: JSON.stringify({ session_token: currentSession.session_token, analytics_consent: false }),
+        }).catch(() => {});
+      }
+    }
+  }, [accessToken, authMode]);
+
+  const reportDeliveryError = useCallback((currentSession: TrackingSessionState, code: "NETWORK" | "HTTP_4XX" | "HTTP_5XX") => {
+    if (consentRef.current !== "granted" || sessionRef.current?.session_token !== currentSession.session_token) return;
+    const occurredAt = new Date().toISOString();
+    setDeliveryDiagnostics((current) => ({
+      ...current,
+      errors: current.errors + 1,
+      lastErrorCode: code,
+      lastErrorAt: occurredAt,
+    }));
+    if (!currentSession.backendConnected) return;
+    void fetch("/api/tracking/delivery-errors", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken && authMode === "backend" ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify({ session_token: currentSession.session_token, error_code: code }),
+      keepalive: true,
+    }).catch(() => {});
+  }, [accessToken, authMode]);
 
   const trackEvent = useCallback(
     (input: TrackEventInput) => {
+      if (consentRef.current !== "granted") return;
       const currentSession = sessionRef.current;
       const cleanPath = sanitizePath(input.page_path ?? pathname);
       const pageType = input.page_type ?? inferPageType(cleanPath);
@@ -294,17 +466,10 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
         duration_seconds: input.duration_seconds,
         created_at: new Date().toISOString(),
       };
-      setRecentEvents((prev) => {
-        const nextList = [entry, ...prev].slice(0, 40);
-        if (currentSession) {
-          writeStoredEvents(currentSession.session_token, nextList);
-        }
-        return nextList;
-      });
+      setRecentEvents((prev) => [entry, ...prev].slice(0, 40));
 
       if (!currentSession || !currentSession.backendConnected) return;
 
-      // Never send BounceRates, ExitRates, PageValues, or PURCHASE_COMPLETED from the client
       const payload: Record<string, unknown> = {
         session_token: currentSession.session_token,
         event_type: input.event_type,
@@ -316,6 +481,7 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
         payload.duration_seconds = Math.max(0, Math.round(input.duration_seconds));
       }
 
+      setDeliveryDiagnostics((current) => ({ ...current, attempts: current.attempts + 1 }));
       fetch("/api/tracking/events", {
         method: "POST",
         headers: {
@@ -326,25 +492,34 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
         },
         body: JSON.stringify(payload),
         keepalive: true,
-      })
-        .then((res) => {
-          if (res.status === 400 || res.status === 403 || res.status === 404) {
-            return res.json().catch(() => null).then((err) => {
-              const text = JSON.stringify(err || "").toLowerCase();
-              if (text.includes("closed") || text.includes("unknown session")) {
-                sessionStorage.removeItem(SESSION_KEY);
-              }
-            });
-          }
-        })
-        .catch(() => {});
+      }).then((response) => {
+        if (response.ok) {
+          setDeliveryDiagnostics((current) => ({ ...current, delivered: current.delivered + 1 }));
+          return;
+        }
+        reportDeliveryError(currentSession, response.status >= 500 ? "HTTP_5XX" : "HTTP_4XX");
+      }).catch(() => reportDeliveryError(currentSession, "NETWORK"));
     },
-    [accessToken, authMode, pathname]
+    [accessToken, analyticsConsent, authMode, pathname, reportDeliveryError]
   );
 
-  // Send strictly one PAGE_VIEW per route activation, and PAGE_DURATION when leaving the previous route
   useEffect(() => {
-    if (!session) return;
+    if (analyticsConsent === "granted" && session) writeStoredEvents(session.session_token, recentEvents);
+  }, [analyticsConsent, recentEvents, session]);
+
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) return;
+      lastTrackedRouteRef.current = null;
+      setRouteActivation((current) => current + 1);
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
+
+  // Send one PAGE_VIEW per route activation, including a bfcache restore.
+  useEffect(() => {
+    if (!session || consentRef.current !== "granted") return;
 
     const cleanPath = sanitizePath(pathname);
 
@@ -352,7 +527,10 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
       if (cleanPath === "/checkout") return;
       purchasedRef.current = false;
       void createOrResumeSession(true).then((fresh) => {
-        setSession(fresh);
+        if (fresh) {
+          sessionRef.current = fresh;
+          setSession(fresh);
+        }
       });
       return;
     }
@@ -387,14 +565,14 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
       page_path: cleanPath,
       product: currentProduct,
     });
-  }, [pathname, session, createOrResumeSession, resolveProductFromPath, trackEvent]);
+  }, [analyticsConsent, pathname, routeActivation, session, createOrResumeSession, resolveProductFromPath, trackEvent]);
 
   // Flush PAGE_DURATION on unload / pagehide without prematurely closing session on refresh
   useEffect(() => {
     const handlePageHide = () => {
       const s = sessionRef.current;
       const current = lastTrackedRouteRef.current;
-      if (!s || !current || purchasedRef.current) return;
+      if (consentRef.current !== "granted" || !s || !current || purchasedRef.current) return;
 
       const elapsedSec = Math.max(1, Math.round((Date.now() - current.enterTime) / 1000));
       const pageType = inferPageType(current.path);
@@ -422,19 +600,38 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
           durationPayload.product = productId;
         }
 
-        navigator.sendBeacon?.(
-          "/api/tracking/events",
-          new Blob([JSON.stringify(durationPayload)], { type: "application/json" })
-        );
+        setDeliveryDiagnostics((currentDiagnostics) => ({
+          ...currentDiagnostics,
+          attempts: currentDiagnostics.attempts + 1,
+        }));
+        fetch("/api/tracking/events", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(accessToken && authMode === "backend" ? { Authorization: `Bearer ${accessToken}` } : {}),
+          },
+          body: JSON.stringify(durationPayload),
+          keepalive: true,
+        }).then((response) => {
+          if (response.ok) {
+            setDeliveryDiagnostics((currentDiagnostics) => ({
+              ...currentDiagnostics,
+              delivered: currentDiagnostics.delivered + 1,
+            }));
+          } else {
+            reportDeliveryError(s, response.status >= 500 ? "HTTP_5XX" : "HTTP_4XX");
+          }
+        }).catch(() => reportDeliveryError(s, "NETWORK"));
       }
       lastTrackedRouteRef.current = null;
     };
 
     window.addEventListener("pagehide", handlePageHide);
     return () => window.removeEventListener("pagehide", handlePageHide);
-  }, [resolveProductFromPath]);
+  }, [accessToken, analyticsConsent, authMode, reportDeliveryError, resolveProductFromPath]);
 
   const endSession = useCallback(async () => {
+    if (consentRef.current !== "granted") return;
     const s = sessionRef.current;
     const current = lastTrackedRouteRef.current;
     if (current && s) {
@@ -461,18 +658,24 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
       }).catch(() => {});
     }
 
-    sessionStorage.removeItem(SESSION_KEY);
-    sessionStorage.removeItem(EVENTS_KEY);
+    clearTrackingStorage(false);
     lastTrackedRouteRef.current = null;
     setRecentEvents([]);
     const fresh = await createOrResumeSession(true);
-    setSession(fresh);
-  }, [accessToken, authMode, createOrResumeSession, resolveProductFromPath, trackEvent]);
+    if (fresh) {
+      sessionRef.current = fresh;
+      setSession(fresh);
+    }
+  }, [accessToken, analyticsConsent, authMode, createOrResumeSession, resolveProductFromPath, trackEvent]);
 
   const markSessionPurchased = useCallback(() => {
     purchasedRef.current = true;
-    sessionStorage.removeItem(SESSION_KEY);
-    sessionStorage.removeItem(EVENTS_KEY);
+    try {
+      sessionStorage.removeItem(SESSION_KEY);
+      sessionStorage.removeItem(EVENTS_KEY);
+    } catch {
+      // Keep checkout confirmation reliable when browser storage is disabled.
+    }
     lastTrackedRouteRef.current = null;
   }, []);
 
@@ -481,6 +684,10 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
       value={{
         session,
         recentEvents,
+        analyticsConsent,
+        consentReady,
+        deliveryDiagnostics,
+        setAnalyticsConsent,
         trackEvent,
         resolveVerifiedProductId,
         endSession,

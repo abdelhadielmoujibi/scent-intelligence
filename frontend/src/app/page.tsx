@@ -4,13 +4,8 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { Plus, Star, Check, Sparkles } from "lucide-react";
-import {
-  ABIR_PRODUCTS,
-  AbirCategory,
-  AbirProduct,
-  HOLIDAY_CATEGORIES,
-  ProductGender,
-} from "@/data/abirCatalog";
+import { ABIR_PRODUCTS, type AbirProduct, type ProductGender } from "@/data/abirCatalog";
+import { toStorefrontProduct, type BackendProductRow } from "@/data/catalogAdapter";
 import { AbirHeader } from "@/components/AbirHeader";
 import { AbirFooter } from "@/components/AbirFooter";
 import { AbirOverlays } from "@/components/AbirOverlays";
@@ -182,86 +177,41 @@ function LargeFeatureCard({ product }: { product: AbirProduct }) {
   );
 }
 
-interface BackendCatalogItem {
-  id: number;
-  brand?: string;
-  name: string;
-  slug: string;
-  description?: string;
-  price: string | number;
-  original_price?: string | number | null;
-  volume_ml?: number;
-  gender?: ProductGender;
-  fragrance_family?: string;
-  concentration?: string;
-  stock?: number;
-}
-
 export default function AbirHolidaySelectionPage() {
   const { trackEvent } = useTracking();
-  const [activeCategory, setActiveCategory] = useState<AbirCategory | "ALL">("FRAGRANCE");
+  const [activeCategory, setActiveCategory] = useState<string>("ALL");
   const [activeGender, setActiveGender] = useState<ProductGender | "ALL">("ALL");
-  const [catalogProducts, setCatalogProducts] = useState<AbirProduct[]>(ABIR_PRODUCTS);
+  const [catalogProducts, setCatalogProducts] = useState<AbirProduct[]>([]);
+  const [catalogSource, setCatalogSource] = useState<"loading" | "backend" | "demo">("loading");
 
   useEffect(() => {
     let active = true;
     fetch("/api/catalog/products")
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!active || !data) return;
-        const rows: BackendCatalogItem[] = Array.isArray(data)
+        if (!active || !data) throw new Error("Catalog is unavailable");
+        const rows: BackendProductRow[] = Array.isArray(data)
           ? data
           : Array.isArray(data?.results)
             ? data.results
             : [];
-        if (rows.length === 0) return;
-
-        setCatalogProducts((prev) =>
-          prev.map((local) => {
-            const match = rows.find(
-              (r) =>
-                r.slug?.toLowerCase() === local.id.toLowerCase() ||
-                r.name?.toUpperCase() === local.name.toUpperCase()
-            );
-            if (!match) return local;
-            const livePrice = Number(match.price);
-            return {
-              ...local,
-              backendId: match.id,
-              brand: match.brand || local.brand,
-              price: Number.isFinite(livePrice) ? livePrice : local.price,
-              original_price:
-                match.original_price != null ? Number(match.original_price) : local.original_price,
-              volume_ml: match.volume_ml ?? local.volume_ml,
-              gender: match.gender ?? local.gender,
-              fragrance_family: match.fragrance_family || local.fragrance_family,
-              concentration: match.concentration || local.concentration,
-              stock: match.stock ?? local.stock,
-              description: match.description || local.description,
-            };
-          })
-        );
+        setCatalogProducts(rows.map(toStorefrontProduct));
+        setCatalogSource("backend");
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!active) return;
+        setCatalogProducts(ABIR_PRODUCTS);
+        setCatalogSource("demo");
+      });
     return () => {
       active = false;
     };
   }, []);
 
-  const stMoritz = catalogProducts[0] ?? ABIR_PRODUCTS[0];
-  const noirCoffret = catalogProducts[6] ?? ABIR_PRODUCTS[6];
-  const block1Small = catalogProducts.slice(1, 5);
-  const block2Row = catalogProducts.slice(8, 12);
-  const abirNo1 = catalogProducts[5] ?? ABIR_PRODUCTS[5];
-  const block3Small = [
-    catalogProducts[12] ?? ABIR_PRODUCTS[12],
-    catalogProducts[13] ?? ABIR_PRODUCTS[13],
-    catalogProducts[14] ?? ABIR_PRODUCTS[14],
-    catalogProducts[15] ?? ABIR_PRODUCTS[15],
-  ];
-  const noirExclusif = catalogProducts[7] ?? ABIR_PRODUCTS[7];
+  const categories = Array.from(new Set(catalogProducts.map((product) => product.category).filter(Boolean)));
+  const featuredProducts = catalogProducts.slice(0, 2);
 
-  const handleCategoryChange = (cat: AbirCategory | "ALL") => {
+  const handleCategoryChange = (cat: string) => {
     setActiveCategory(cat);
     trackEvent({
       event_type: "CATEGORY_VIEW",
@@ -285,7 +235,7 @@ export default function AbirHolidaySelectionPage() {
     return matchesCat && matchesGender;
   });
 
-  const selectCategoryAndScroll = (cat: AbirCategory) => {
+  const selectCategoryAndScroll = (cat: string) => {
     handleCategoryChange(cat);
     const el = document.getElementById("fragrance-grid");
     if (el) el.scrollIntoView({ behavior: "smooth" });
@@ -303,9 +253,7 @@ export default function AbirHolidaySelectionPage() {
       <ScrollReveal variant="fade-up" durationMs={850}>
         <section className="bg-white pt-10 pb-10 px-6 text-center">
           <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-9 text-[11px] uppercase tracking-[0.14em]">
-            {(
-              ["FRAGRANCE", "OUD & EXTRAITS", "HOME & CANDLES", "HOLIDAY SETS"] as AbirCategory[]
-            ).map((cat) => {
+            {categories.map((cat) => {
               const isActive = activeCategory === cat;
               return (
                 <button
@@ -360,9 +308,9 @@ export default function AbirHolidaySelectionPage() {
       </ScrollReveal>
 
       {/* Narrow 2-Up Editorial Feature Row */}
-      <section id="seasonal-story" className="max-w-[820px] mx-auto px-4 pb-16">
+      {featuredProducts.length > 0 && <section id="seasonal-story" className="max-w-[820px] mx-auto px-4 pb-16">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {[stMoritz, noirCoffret].map((item, idx) => (
+          {featuredProducts.map((item, idx) => (
             <ScrollReveal key={item.id} variant="fade-up" delayMs={idx * 150} durationMs={850}>
               <Link
                 href={`/product/${item.id}`}
@@ -381,7 +329,7 @@ export default function AbirHolidaySelectionPage() {
                 <div className="aspect-[4/5] w-full overflow-hidden border border-[#F0F0F0]">
                   <EditorialSnowScene
                     imageSrc={item.featureCardImage}
-                    tint={item.id === stMoritz.id ? "sky" : "midnight"}
+                    tint={idx === 0 ? "sky" : "midnight"}
                     silhouette={item.silhouette}
                     name={item.name}
                     liquidColor={item.liquidColor}
@@ -395,61 +343,23 @@ export default function AbirHolidaySelectionPage() {
             </ScrollReveal>
           ))}
         </div>
-      </section>
+      </section>}
 
       {/* Asymmetric Full-Bleed Showcase Grid */}
       <section id="fragrance-grid" className="max-w-[1440px] mx-auto px-2 space-y-2 pb-16">
-        {activeGender === "ALL" && (activeCategory === "FRAGRANCE" || activeCategory === "ALL") ? (
+        {catalogSource === "loading" ? (
+          <p className="py-12 text-center text-xs uppercase tracking-[0.16em] text-[#767676]">Loading the catalog…</p>
+        ) : filteredProducts.length === 0 ? (
+          <p className="py-12 text-center text-xs uppercase tracking-[0.16em] text-[#767676]">No products are available in this selection.</p>
+        ) : (
           <>
-            {/* Block 1: Large Left 2x2 + Right 2x2 Studio Cards */}
+            {catalogSource === "demo" && <p className="px-4 py-3 text-center text-[10px] uppercase tracking-[0.14em] text-[#8A5B24]">Demo catalog · backend unavailable</p>}
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-              <LargeFeatureCard product={stMoritz} />
-              {block1Small.map((product, idx) => (
-                <StandardProductCard key={product.id} product={product} delayMs={idx * 85} />
-              ))}
-            </div>
-
-            {/* Block 2: Full 4-Column Row */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-              {block2Row.map((product, idx) => (
-                <StandardProductCard key={product.id} product={product} delayMs={idx * 85} />
-              ))}
-            </div>
-
-            {/* Block 3: Left 2x2 Studio Cards + Right Large 2x2 Lifestyle Tile */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-              {block3Small.map((product, idx) => (
-                <StandardProductCard key={product.id} product={product} delayMs={idx * 85} />
-              ))}
-              <LargeFeatureCard product={abirNo1} />
-            </div>
-
-            {/* Block 4: Final Showcase Row featuring Noir Exclusif */}
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-              <LargeFeatureCard product={noirExclusif} />
-              {catalogProducts.slice(0, 4).map((product, idx) => (
-                <StandardProductCard
-                  key={`${product.id}-encore`}
-                  product={product}
-                  delayMs={idx * 85}
-                />
+              {filteredProducts.map((product, idx) => (
+                <StandardProductCard key={product.id} product={product} delayMs={(idx % 4) * 85} />
               ))}
             </div>
           </>
-        ) : (
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-            {filteredProducts.map((product, idx) =>
-              product.isLargeFeature ? (
-                <LargeFeatureCard key={product.id} product={product} />
-              ) : (
-                <StandardProductCard
-                  key={product.id}
-                  product={product}
-                  delayMs={(idx % 4) * 85}
-                />
-              )
-            )}
-          </div>
         )}
       </section>
 
@@ -486,12 +396,14 @@ export default function AbirHolidaySelectionPage() {
               >
                 Find the Perfect Gift
               </Link>
-              <Link
-                href={`/product/${abirNo1.id}`}
-                className="px-7 py-3.5 border border-black text-[11px] uppercase tracking-[0.2em] font-medium hover:bg-black hover:text-white transition"
-              >
-                Customize Gift Message
-              </Link>
+              {featuredProducts[0] && (
+                <Link
+                  href={`/product/${featuredProducts[0].id}`}
+                  className="px-7 py-3.5 border border-black text-[11px] uppercase tracking-[0.2em] font-medium hover:bg-black hover:text-white transition"
+                >
+                  Customize Gift Message
+                </Link>
+              )}
             </div>
           </ScrollReveal>
         </div>
@@ -506,33 +418,37 @@ export default function AbirHolidaySelectionPage() {
         </ScrollReveal>
 
         <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
-          {HOLIDAY_CATEGORIES.map((cat, idx) => (
-            <ScrollReveal key={cat.label} variant="fade-up" delayMs={idx * 105}>
-              <button
-                onClick={() => selectCategoryAndScroll(cat.label)}
-                className="group w-full text-left space-y-3"
-              >
-                <div className="aspect-square w-full overflow-hidden border border-[#ECECEC]">
-                  <EditorialSnowScene
-                    imageSrc={cat.imageSrc}
-                    tint={cat.tint}
-                    silhouette={cat.silhouette}
-                    name={cat.label}
-                    liquidColor={cat.tint === "midnight" ? "#121826" : "#E4C15A"}
-                    accentColor="#B88A38"
-                  />
-                </div>
-                <div>
-                  <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-black group-hover:underline">
-                    {cat.label}
+          {categories.map((category, idx) => {
+            const item = catalogProducts.find((product) => product.category === category);
+            if (!item) return null;
+            return (
+              <ScrollReveal key={category} variant="fade-up" delayMs={idx * 105}>
+                <button
+                  onClick={() => selectCategoryAndScroll(category)}
+                  className="group w-full text-left space-y-3"
+                >
+                  <div className="aspect-square w-full overflow-hidden border border-[#ECECEC]">
+                    <EditorialSnowScene
+                      imageSrc={item.featureCardImage}
+                      tint={item.winterSceneTint ?? "gold"}
+                      silhouette={item.silhouette}
+                      name={category}
+                      liquidColor={item.liquidColor}
+                      accentColor={item.accentColor}
+                    />
                   </div>
-                  <div className="text-[10px] text-[#767676] mt-0.5">
-                    {cat.caption}
+                  <div>
+                    <div className="text-[11px] font-medium uppercase tracking-[0.12em] text-black group-hover:underline">
+                      {category}
+                    </div>
+                    <div className="text-[10px] text-[#767676] mt-0.5">
+                      {item.fragrance_family || `${catalogProducts.filter((product) => product.category === category).length} creations`}
+                    </div>
                   </div>
-                </div>
-              </button>
-            </ScrollReveal>
-          ))}
+                </button>
+              </ScrollReveal>
+            );
+          })}
         </div>
       </section>
 

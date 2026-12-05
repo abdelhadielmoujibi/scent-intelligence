@@ -14,8 +14,14 @@ class CartView(APIView):
         data = AddCartItemSerializer(data=request.data); data.is_valid(raise_exception=True)
         product = get_object_or_404(Product, pk=data.validated_data["product_id"], is_active=True)
         quantity = data.validated_data["quantity"]
+        custom_note = data.validated_data.get("custom_note", "")
         cart = self.get_cart(request.user)
-        item, created = CartItem.objects.get_or_create(cart=cart, product=product, defaults={"quantity": quantity})
+        item, created = CartItem.objects.get_or_create(
+            cart=cart,
+            product=product,
+            custom_note=custom_note,
+            defaults={"quantity": quantity},
+        )
         if not created: item.quantity += quantity; item.save(update_fields=["quantity"])
         return Response(CartSerializer(cart).data, status=status.HTTP_201_CREATED)
 

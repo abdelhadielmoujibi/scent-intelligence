@@ -16,6 +16,7 @@ export default function CheckoutPage() {
     items,
     subtotal,
     totalCount,
+    cartNotice,
     giftWrap,
     giftMessage,
     clearCart,
@@ -36,6 +37,25 @@ export default function CheckoutPage() {
 
   const trackedCheckoutRef = useRef(false);
   const prefilledRef = useRef(false);
+  const checkoutIdempotencyKeyRef = useRef<string | null>(null);
+
+  const getCheckoutIdempotencyKey = () => {
+    if (checkoutIdempotencyKeyRef.current) return checkoutIdempotencyKeyRef.current;
+    let stored: string | null = null;
+    try {
+      stored = sessionStorage.getItem("abir_checkout_idempotency_key_v1");
+    } catch {
+      // Keep this page usable if browser session storage is disabled.
+    }
+    const key = stored || crypto.randomUUID();
+    try {
+      sessionStorage.setItem("abir_checkout_idempotency_key_v1", key);
+    } catch {
+      // The in-memory key still protects retries during this page view.
+    }
+    checkoutIdempotencyKeyRef.current = key;
+    return key;
+  };
 
   useEffect(() => {
     if (!trackedCheckoutRef.current && items.length > 0) {
@@ -71,6 +91,7 @@ export default function CheckoutPage() {
       id: idx + 1,
       product_name: item.name,
       product_brand: "ABIR",
+      custom_note: item.customNote,
       unit_price: item.price.toFixed(2),
       quantity: item.quantity,
       subtotal: (item.price * item.quantity).toFixed(2),
@@ -81,6 +102,7 @@ export default function CheckoutPage() {
 
   const handlePlaceOrder = async (e: React.FormEvent, allowPreviewFallback = false) => {
     e.preventDefault();
+    if (submitting || confirmedOrder) return;
     setErrorMsg(null);
 
     if (items.length === 0) {
@@ -96,6 +118,15 @@ export default function CheckoutPage() {
     setSubmitting(true);
 
     try {
+      // Demo preview orders are local only and never claim a server purchase.
+      if (allowPreviewFallback || authMode === "preview") {
+        const preview = buildPreviewOrder();
+        savePreviewOrder(preview);
+        if (authMode !== "backend") clearCart();
+        setConfirmedOrder(preview);
+        return;
+      }
+
       // Live Django backend checkout when signed in with real JWT
       if (authMode === "backend" && accessToken) {
         const payload = {
@@ -113,6 +144,7 @@ export default function CheckoutPage() {
             headers: {
               "Content-Type": "application/json",
               Authorization: `Bearer ${token}`,
+              "Idempotency-Key": getCheckoutIdempotencyKey(),
             },
             body: JSON.stringify(payload),
           });
@@ -128,45 +160,18 @@ export default function CheckoutPage() {
           }
         }
 
-        // If local bag items exist but backend server cart hadn't received them yet, sync & retry once
-        if (res.status === 400) {
-          const maybeErr = await res.clone().json().catch(() => ({}));
-          const detailText = JSON.stringify(maybeErr).toLowerCase();
-          if (detailText.includes("empty") && items.some((i) => i.backendProductId)) {
-            for (const item of items) {
-              if (item.backendProductId) {
-                await fetch("/api/cart", {
-                  method: "POST",
-                  headers: {
-                    "Content-Type": "application/json",
-                    Authorization: `Bearer ${tokenToUse}`,
-                  },
-                  body: JSON.stringify({
-                    product_id: item.backendProductId,
-                    quantity: item.quantity,
-                  }),
-                }).catch(() => {});
-              }
-            }
-            res = await sendCheckout(tokenToUse);
-          }
-        }
-
         if (res.ok) {
           const data = (await res.json()) as OrderRecord;
           const record: OrderRecord = { ...data, mode: "backend" };
           markSessionPurchased();
           clearCart();
+          try {
+            sessionStorage.removeItem("abir_checkout_idempotency_key_v1");
+          } catch {
+            // The next checkout can overwrite this key if browser storage is disabled.
+          }
+          checkoutIdempotencyKeyRef.current = null;
           setConfirmedOrder(record);
-          return;
-        }
-
-        if (res.status === 503 || res.status === 502 || res.status === 504) {
-          const preview = buildPreviewOrder();
-          savePreviewOrder(preview);
-          markSessionPurchased();
-          clearCart();
-          setConfirmedOrder(preview);
           return;
         }
 
@@ -179,23 +184,9 @@ export default function CheckoutPage() {
         return;
       }
 
-      // Preview fallback (when Django is offline / guest demo order is explicitly triggered)
-      if (authMode === "preview" || allowPreviewFallback) {
-        const preview = buildPreviewOrder();
-        savePreviewOrder(preview);
-        markSessionPurchased();
-        clearCart();
-        setConfirmedOrder(preview);
-        return;
-      }
-
       setErrorMsg("Please sign in or create an account to complete your order with the backend.");
     } catch {
-      const preview = buildPreviewOrder();
-      savePreviewOrder(preview);
-      markSessionPurchased();
-      clearCart();
-      setConfirmedOrder(preview);
+      setErrorMsg("The store could not be reached. Your order was not submitted and your account bag is unchanged. Retry safely with the same checkout request.");
     } finally {
       setSubmitting(false);
     }
@@ -220,10 +211,10 @@ export default function CheckoutPage() {
               <div className="space-y-2">
                 <div className="inline-flex items-center gap-2 text-[10px] uppercase tracking-[0.22em] text-black font-semibold">
                   <Check className="w-4 h-4" />
-                  <span>Order Confirmed</span>
+                  <span>{confirmedOrder.mode === "backend" ? "Order Confirmed" : "Demo Preview Created"}</span>
                 </div>
                 <h1 className="text-2xl sm:text-3xl font-light uppercase tracking-[0.12em]">
-                  THANK YOU FOR YOUR ORDER
+                  {confirmedOrder.mode === "backend" ? "THANK YOU FOR YOUR ORDER" : "DEMO PREVIEW ONLY"}
                 </h1>
                 <p className="text-xs text-[#666666]">
                   Order Reference <span className="font-semibold text-black">#{confirmedOrder.id}</span> · Status:{" "}
@@ -236,6 +227,12 @@ export default function CheckoutPage() {
                 {confirmedOrder.mode === "backend" ? "Live API Order" : "Preview Order"}
               </span>
             </div>
+
+            {confirmedOrder.mode === "preview" && (
+              <p role="status" className="border border-[#E6D5B8] bg-[#FFF8EB] p-4 text-xs text-[#68491E]">
+                This is a local demo preview. It was not submitted to the store, will not be shipped, and did not record a purchase.
+              </p>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-6 text-xs">
               <div className="space-y-1.5">
@@ -254,15 +251,12 @@ export default function CheckoutPage() {
               </div>
 
               <div className="space-y-1.5">
-                <div className="text-[10px] uppercase tracking-[0.2em] text-[#767676]">
-                  Session &amp; Outcome Link
-                </div>
-                <p className="text-[#4A4A4A]">
-                  Behavioral session marked with <code className="bg-white px-1 border border-[#E5E5E5]">revenue = true</code>
-                </p>
-                <p className="text-[11px] text-[#767676] font-mono break-all">
-                  Token: {session?.session_token || "local-session"}
-                </p>
+                <div className="text-[10px] uppercase tracking-[0.2em] text-[#767676]">Session &amp; Outcome Link</div>
+                {confirmedOrder.mode === "backend" ? (
+                  <p className="text-[#4A4A4A]">The store recorded the purchase outcome for the linked session.</p>
+                ) : (
+                  <p className="text-[#4A4A4A]">No session outcome was recorded for this demo preview.</p>
+                )}
               </div>
             </div>
 
@@ -278,12 +272,13 @@ export default function CheckoutPage() {
                   <div>
                     <span className="font-medium uppercase tracking-[0.06em]">{item.product_name}</span>
                     <span className="text-[#767676] ml-2">× {item.quantity}</span>
+                    {item.custom_note && <p className="mt-1 text-[10px] text-[#767676]">{item.custom_note}</p>}
                   </div>
                   <span className="font-medium tabular-nums">${item.subtotal}</span>
                 </div>
               ))}
               <div className="flex items-center justify-between pt-3 text-sm font-semibold uppercase tracking-[0.12em]">
-                <span>Total Paid</span>
+                <span>{confirmedOrder.mode === "backend" ? "Total Paid" : "Preview Total"}</span>
                 <span className="tabular-nums">${confirmedOrder.total}</span>
               </div>
             </div>
@@ -308,10 +303,14 @@ export default function CheckoutPage() {
           <div className="max-w-lg mx-auto border border-[#E5E5E5] bg-[#FAFAFA] p-12 text-center space-y-5">
             <ShoppingBag className="w-8 h-8 mx-auto text-[#767676]" />
             <h1 className="text-2xl font-light uppercase tracking-[0.14em]">
-              YOUR BAG IS EMPTY
+              {authMode === "backend" && cartNotice?.startsWith("Loading")
+                ? "LOADING ACCOUNT BAG"
+                : authMode === "backend" && cartNotice
+                  ? "ACCOUNT BAG UNAVAILABLE"
+                  : "YOUR BAG IS EMPTY"}
             </h1>
             <p className="text-xs text-[#666666] leading-relaxed">
-              Select an ABIR signature fragrance or holiday gift set before proceeding to checkout.
+              {cartNotice ?? "Select an ABIR signature fragrance or holiday gift set before proceeding to checkout."}
             </p>
             <div className="flex justify-center gap-3 pt-2">
               <Link
@@ -372,6 +371,16 @@ export default function CheckoutPage() {
                 <div className="border border-red-300 bg-red-50 px-4 py-3 text-xs text-red-900">
                   {errorMsg}
                 </div>
+              )}
+              {errorMsg && authMode === "backend" && (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={(e) => handlePlaceOrder(e, true)}
+                  className="border border-[#777777] px-4 py-3 text-[10px] uppercase tracking-[0.16em] text-[#555555] hover:border-black hover:text-black disabled:opacity-50"
+                >
+                  Create local demo preview - does not submit or empty your account bag
+                </button>
               )}
 
               <form onSubmit={(e) => handlePlaceOrder(e, false)} className="space-y-5">
@@ -449,23 +458,17 @@ export default function CheckoutPage() {
                 </div>
 
                 {/* Behavioral Session Metadata Sent With Checkout */}
-                <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-[11px]">
-                  <div className="flex items-center gap-2 text-[#4A4A4A]">
-                    <ShieldCheck className="w-4 h-4 text-black shrink-0" />
-                    <span>
-                      Linked Behavioral Session:{" "}
-                      <strong className="text-black font-mono">
-                        {session?.session_token ? `${session.session_token.slice(0, 14)}...` : "initializing"}
-                      </strong>
-                    </span>
-                  </div>
-                  <span className="uppercase tracking-[0.14em] text-[10px] text-[#767676]">
-                    {session?.visitor_type || "NEW_VISITOR"}
+                <div className="border border-[#E5E5E5] bg-[#FAFAFA] p-4 flex items-center gap-2 text-[11px] text-[#4A4A4A]">
+                  <ShieldCheck className="w-4 h-4 text-black shrink-0" />
+                  <span>
+                    {session?.backendConnected
+                      ? "Your active shopping session will be linked to this order."
+                      : "Session tracking is unavailable; this order will not have session attribution."}
                   </span>
                 </div>
 
                 <div className="pt-2 space-y-3">
-                  {user ? (
+                  {authMode === "backend" && user ? (
                     <button
                       type="submit"
                       disabled={submitting}
