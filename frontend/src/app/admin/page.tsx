@@ -502,7 +502,10 @@ export default function AdminDashboardPage() {
       await fetchAllData();
     } else {
       if (data?.readiness) setSessionReadiness((current) => ({ ...current, [sessionId]: data.readiness }));
-      if (["WAITING_FOR_HISTORY", "WAITING_FOR_SESSION_DATA", "INCOMPLETE_SESSION_DATA"].includes(data?.code)) {
+      if (data?.code === "OUTCOME_ALREADY_RECORDED") {
+        setSessionReadiness((current) => ({ ...current, [sessionId]: { ready: false, state: data.code, detail: data.detail, missing_features: [] } }));
+        setBannerMsg(data.detail || "The purchase outcome is already recorded.");
+      } else if (["WAITING_FOR_HISTORY", "WAITING_FOR_SESSION_DATA", "INCOMPLETE_SESSION_DATA"].includes(data?.code)) {
         setBannerMsg(data.detail || "Prediction is waiting for session data.");
       } else {
         setErrorMsg(data?.detail || `Backend responded ${res.status} for session #${sessionId} prediction.`);
@@ -1017,7 +1020,7 @@ export default function AdminDashboardPage() {
                           <td className="py-3 flex flex-wrap gap-2">
                             {(() => {
                               const readiness = sessionReadiness[s.id];
-                              const label = readiness?.ready ? "Ready" : readiness?.state === "PREDICTED" ? "Predicted" : readiness?.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : readiness?.state === "WAITING_FOR_SESSION_DATA" ? "Waiting for session end" : readiness?.state === "INCOMPLETE_SESSION_DATA" ? "Missing data" : "Inspect first";
+                              const label = readiness?.ready ? "Ready" : readiness?.state === "PREDICTED" ? "Predicted" : readiness?.state === "OUTCOME_ALREADY_RECORDED" ? "Outcome recorded" : readiness?.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : readiness?.state === "WAITING_FOR_SESSION_DATA" ? "Collecting session data" : readiness?.state === "INCOMPLETE_SESSION_DATA" ? "Missing data" : "Inspect first";
                               return <span title={readiness?.detail} className={`self-center text-[10px] ${readiness?.ready ? "text-[#315A3C]" : "text-[#8A5B24]"}`}>{label}</span>;
                             })()}
                             <button
@@ -1092,7 +1095,7 @@ export default function AdminDashboardPage() {
                     ))}
                   </div>
                   {selectedFeatures.data.prediction_readiness && <div className={`border p-3 text-xs ${selectedFeatures.data.prediction_readiness.ready ? "border-[#9BB7A4] bg-[#F4F8F4] text-[#315A3C]" : "border-[#E4C99B] bg-[#FCF8F0] text-[#76501F]"}`}>
-                    <strong>{selectedFeatures.data.prediction_readiness.ready ? "Ready to predict" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_SESSION_DATA" ? "Waiting for session data" : "More telemetry needed"}</strong>
+                    <strong>{selectedFeatures.data.prediction_readiness.ready ? "Ready to predict" : selectedFeatures.data.prediction_readiness.state === "OUTCOME_ALREADY_RECORDED" ? "Outcome already recorded" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_SESSION_DATA" ? "Collecting session data" : "More telemetry needed"}</strong>
                     <span className="ml-2">{selectedFeatures.data.prediction_readiness.detail}</span>
                   </div>}
                   {Object.keys(selectedFeatures.data.prediction_readiness?.reasons || {}).length > 0 && <div className="border-t border-[#E5E5E5] pt-3 space-y-2">

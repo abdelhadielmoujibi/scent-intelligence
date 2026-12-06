@@ -146,17 +146,20 @@ Retrain after changing the contract or feature formulas. The script requires `nu
 
 ## Prediction readiness and 422/409 handling
 
-Predictions are for completed sessions. The admin must inspect a session before Predict is enabled. The API also checks readiness again at prediction time to handle changes since inspection.
+Predictions can be requested while a consented session is active once its required telemetry and history are available. The admin must inspect the session before Predict is enabled, and the API rechecks readiness when the request arrives. A session with a recorded purchase outcome cannot be predicted retroactively.
 
 Readiness states:
 
-- `WAITING_FOR_SESSION_DATA`: the session is active; end it and record final `PAGE_DURATION` events first.
+- `WAITING_FOR_SESSION_DATA`: the session is active, but required page-view or duration telemetry has not arrived yet.
 - `WAITING_FOR_HISTORY`: prior completed-session history is below the minimum needed for rate features.
 - `INCOMPLETE_SESSION_DATA`: required page views or durations are missing.
-- `READY`: all model inputs are available and the session is complete.
+- `READY`: all model inputs are available for an estimate from current session activity.
+- `OUTCOME_ALREADY_RECORDED`: the purchase outcome is known, so the API blocks a hindsight prediction.
 - `MODEL_UNAVAILABLE`: the configured artifact could not be loaded; prediction requests return `503`.
 
 Unavailable inputs do not receive invented zero values. The prediction endpoint returns HTTP `409` and a structured `code`, `detail`, and `readiness` payload while waiting. Artifact/model errors use `503`; a feature-contract mismatch uses a validation error. The dashboard translates waiting states into readable messages and lists the missing model inputs.
+
+The decision tree was evaluated on completed UCI shopping sessions. An estimate made during an active storefront session uses partial telemetry and has not been validated on partial sessions or Scent Intelligence purchase outcomes; treat it as an exploratory signal.
 
 Rate support thresholds are configurable:
 

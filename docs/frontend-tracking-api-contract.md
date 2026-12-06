@@ -176,7 +176,7 @@ Send `X-Session-Token: <opaque-session-token>` for guest sessions. An authentica
     "ExitPageType": "PRODUCT"
   },
   "unavailable_features": {},
-  "prediction_readiness": {"ready": false, "state": "WAITING_FOR_SESSION_DATA", "detail": "End the session and record its page durations before predicting.", "missing_features": [], "reasons": {}},
+  "prediction_readiness": {"ready": true, "state": "READY", "detail": "Required inputs are available for an estimate from current session activity.", "missing_features": [], "reasons": {}},
   "observed_outcome": null,
   "prediction": { "class": null, "probability": null, "model_version": null }
 }
@@ -255,4 +255,4 @@ The backend owns this initial configurable mapping; frontend must never send val
 
 `SpecialDay` is a proximity score: `1.0` on a configured special date, declining linearly to `0.0` at the edge of `SPECIAL_DAY_WINDOW_DAYS`. Black Friday (the day after the fourth Thursday of November) is included automatically. Add other dates through `SPECIAL_DAY_DATES` in `.env` if needed.
 
-The backend feature builder implements `store-session-v1`; its inference artifact is `model/decision_tree/tracker_compatible_model.pkl`, reproducibly trained by `model/decision_tree/train_tracker_model.py`. It uses the UCI source dataset's original class balance for the holdout evaluation and excludes features whose meanings or encodings do not match the store's observations. Store-based evaluation is still required before customer-facing use. `POST /predictions/sessions/{id}/predict/` returns `409` with `WAITING_FOR_SESSION_DATA`, `WAITING_FOR_HISTORY`, or `INCOMPLETE_SESSION_DATA` when scoring is premature. The admin reads readiness from the feature endpoint and disables Predict until it is ready. Any feature change requires a new contract/model version and evaluation.
+The backend feature builder implements `store-session-v1`; its inference artifact is `model/decision_tree/tracker_compatible_model.pkl`, reproducibly trained by `model/decision_tree/train_tracker_model.py`. It uses the UCI source dataset's original class balance for the holdout evaluation and excludes features whose meanings or encodings do not match the store's observations. Store-based evaluation is still required before customer-facing use. An active session can be scored once all required telemetry and history are available; a session with a recorded outcome is rejected with `OUTCOME_ALREADY_RECORDED`. The decision tree was evaluated on completed UCI sessions, so active-session scores are exploratory and not validated on partial-session data. `POST /predictions/sessions/{id}/predict/` returns `409` with `WAITING_FOR_SESSION_DATA`, `WAITING_FOR_HISTORY`, or `INCOMPLETE_SESSION_DATA` when inputs are not ready. The admin reads readiness from the feature endpoint and disables Predict until it is ready. Any feature change requires a new contract/model version and evaluation.

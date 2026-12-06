@@ -99,7 +99,10 @@ class SessionFeaturesView(APIView):
             raise PermissionDenied("A valid session token or session owner account is required.")
         data = build_session_features(session)
         data["prediction_readiness"] = prediction_readiness(
-            data["features"], data["unavailable_features"], session_ended=session.ended_at is not None
+            data["features"],
+            data["unavailable_features"],
+            session_ended=session.ended_at is not None,
+            outcome_recorded=session.revenue is not None,
         )
         return Response(data)
 
