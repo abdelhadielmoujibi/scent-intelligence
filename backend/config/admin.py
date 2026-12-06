@@ -1,7 +1,11 @@
+from datetime import timedelta
+
 from django.contrib.admin import AdminSite
 from django.contrib.admin.apps import AdminConfig
 from django.contrib.auth import get_user_model
 from django.db.models import Count, Max, Q, Sum
+from django.db.models.functions import TruncDate
+from django.utils import timezone
 
 
 class ScentAdminConfig(AdminConfig):
@@ -19,6 +23,105 @@ class ScentAdminSite(AdminSite):
         from apps.tracking.models import ShoppingSession
 
         sessions = ShoppingSession.objects.all()
+        today = timezone.localdate()
+        first_day = today - timedelta(days=13)
+        visits_by_day = {
+            row["day"]: row["total"]
+            for row in sessions.filter(started_at__date__range=(first_day, today))
+            .annotate(day=TruncDate("started_at"))
+            .values("day")
+            .annotate(total=Count("id"))
+        }
+        daily_values = [visits_by_day.get(first_day + timedelta(days=offset), 0) for offset in range(14)]
+        dashboard_visits = sessions.count()
+        show_sample_analytics = dashboard_visits == 0
+        if show_sample_analytics:
+            # Preview-only values make the visualizations legible on a new store.
+            # They are never saved to the database or included in the KPI totals.
+            daily_values = [5, 9, 7, 12, 10, 17, 14, 21, 18, 25, 22, 29, 27, 34]
+        daily_scale = max(max(daily_values, default=0), 1)
+        session_chart = []
+        for offset, value in enumerate(daily_values):
+            height = round(value / daily_scale * 132)
+            day = first_day + timedelta(days=offset)
+            session_chart.append({
+                "day": day,
+                "count": value,
+                "x": 48 + offset * 51,
+                "y": 180 - height,
+                "height": height,
+            })
+        session_grid = []
+        for value in sorted({0, daily_scale // 2, daily_scale}):
+            session_grid.append({
+                "value": value,
+                "y": 180 - round(value / daily_scale * 132),
+            })
+
+        outcome_counts = [
+            ("Purchased", sessions.filter(revenue=True).count(), "purchased"),
+            ("Did not purchase", sessions.filter(revenue=False).count(), "not-purchased"),
+            ("Outcome pending", sessions.filter(revenue__isnull=True).count(), "pending"),
+        ]
+        if show_sample_analytics:
+            outcome_counts = [
+                ("Purchased", 18, "purchased"),
+                ("Did not purchase", 72, "not-purchased"),
+                ("Outcome pending", 10, "pending"),
+            ]
+        outcome_scale = max(max((count for _, count, _ in outcome_counts), default=0), 1)
+        outcome_chart = [
+            {"label": label, "count": count, "kind": kind, "percent": round(count / outcome_scale * 100)}
+            for label, count, kind in outcome_counts
+        ]
+
+        stock_products = list(
+            Product.objects.filter(is_active=True).order_by("-stock", "name").values("name", "stock")[:8]
+        )
+        stock_scale = max(max((row["stock"] for row in stock_products), default=0), 1)
+        stock_chart = [
+            {**row, "percent": round(row["stock"] / stock_scale * 100), "is_low": row["stock"] <= 5}
+            for row in stock_products
+        ]
+
+        if show_sample_analytics:
+            sample_now = timezone.now()
+            top_visitors = [
+                {
+                    "email": "sample.customer01@example.com",
+                    "visit_count": 8,
+                    "purchase_count": 3,
+                    "no_purchase_count": 4,
+                    "last_visit": sample_now - timedelta(minutes=12),
+                    "is_sample": True,
+                },
+                {
+                    "email": "sample.customer02@example.com",
+                    "visit_count": 5,
+                    "purchase_count": 1,
+                    "no_purchase_count": 3,
+                    "last_visit": sample_now - timedelta(hours=5),
+                    "is_sample": True,
+                },
+            ]
+            recent_sessions = [
+                {"visitor_label": "sample.customer01@example.com", "started_at": sample_now - timedelta(minutes=12), "event_count": 7, "revenue": True, "is_sample": True},
+                {"visitor_label": "Guest · sample visit", "started_at": sample_now - timedelta(minutes=38), "event_count": 4, "revenue": False, "is_sample": True},
+                {"visitor_label": "sample.customer02@example.com", "started_at": sample_now - timedelta(hours=2), "event_count": 9, "revenue": None, "is_sample": True},
+                {"visitor_label": "Guest · sample visit", "started_at": sample_now - timedelta(hours=4), "event_count": 3, "revenue": False, "is_sample": True},
+                {"visitor_label": "sample.customer01@example.com", "started_at": sample_now - timedelta(days=1), "event_count": 11, "revenue": True, "is_sample": True},
+            ]
+        else:
+            top_visitors = list(
+                get_user_model().objects.filter(shopping_sessions__isnull=False).annotate(
+                    visit_count=Count("shopping_sessions"),
+                    purchase_count=Count("shopping_sessions", filter=Q(shopping_sessions__revenue=True)),
+                    no_purchase_count=Count("shopping_sessions", filter=Q(shopping_sessions__revenue=False)),
+                    last_visit=Max("shopping_sessions__started_at"),
+                ).order_by("-last_visit")[:20]
+            )
+            recent_sessions = list(sessions.select_related("user").annotate(event_count=Count("events"))[:20])
+
         extra_context = extra_context or {}
         extra_context.update({
             "dashboard_total_users": get_user_model().objects.count(),
@@ -26,17 +129,17 @@ class ScentAdminSite(AdminSite):
             "dashboard_stock_units": Product.objects.filter(is_active=True).aggregate(total=Sum("stock"))["total"] or 0,
             "dashboard_low_stock": Product.objects.filter(is_active=True, stock__lte=5).count(),
             "dashboard_visits": sessions.count(),
+            "dashboard_show_sample_analytics": show_sample_analytics,
             "dashboard_identified_visitors": sessions.filter(user__isnull=False).values("user_id").distinct().count(),
             "dashboard_guest_visits": sessions.filter(user__isnull=True).count(),
             "dashboard_purchases": sessions.filter(revenue=True).count(),
             "dashboard_no_purchases": sessions.filter(revenue=False).count(),
             "dashboard_pending_outcomes": sessions.filter(revenue__isnull=True).count(),
-            "dashboard_recent_sessions": sessions.select_related("user").annotate(event_count=Count("events"))[:20],
-            "dashboard_top_visitors": get_user_model().objects.filter(shopping_sessions__isnull=False).annotate(
-                visit_count=Count("shopping_sessions"),
-                purchase_count=Count("shopping_sessions", filter=Q(shopping_sessions__revenue=True)),
-                no_purchase_count=Count("shopping_sessions", filter=Q(shopping_sessions__revenue=False)),
-                last_visit=Max("shopping_sessions__started_at"),
-            ).order_by("-last_visit")[:20],
+            "dashboard_session_chart": session_chart,
+            "dashboard_session_grid": session_grid,
+            "dashboard_outcome_chart": outcome_chart,
+            "dashboard_stock_chart": stock_chart,
+            "dashboard_recent_sessions": recent_sessions,
+            "dashboard_top_visitors": top_visitors,
         })
         return super().index(request, extra_context=extra_context)
