@@ -57,6 +57,7 @@ def model_status():
             "input_contract_notes": [
                 "Store-session-v1 uses only features collected or derived by the storefront.",
                 "The decision tree uses the ordered 11-feature contract and does not require feature scaling.",
+                "Active-session estimates use partial telemetry; the model was evaluated on completed UCI sessions, so active-session performance is not yet validated.",
                 "Predictions require page views, durations, and the configured minimum history for bounce/exit rates; the API returns a waiting state until ready.",
             ],
         }
@@ -104,7 +105,14 @@ def _input_row(features, artifact):
     return (None if incompatible else row), [], incompatible
 
 
-def prediction_readiness(features, unavailable_features=None, session_ended=False):
+def prediction_readiness(features, unavailable_features=None, session_ended=False, outcome_recorded=False):
+    if outcome_recorded:
+        return {
+            "ready": False,
+            "state": "OUTCOME_ALREADY_RECORDED",
+            "detail": "This session's purchase outcome is already recorded, so it cannot be forecast.",
+            "missing_features": [],
+        }
     try:
         artifact = load_model()
     except (OSError, ValueError, pickle.PickleError) as exc:
@@ -119,22 +127,17 @@ def prediction_readiness(features, unavailable_features=None, session_ended=Fals
             "missing_features": [],
             "incompatible_features": incompatible,
         }
-    if not session_ended:
-        return {
-            "ready": False,
-            "state": "WAITING_FOR_SESSION_DATA",
-            "detail": "End the session and record its page durations before predicting.",
-            "missing_features": missing,
-            "reasons": {name: (unavailable_features or {}).get(name, "") for name in missing},
-        }
     if missing:
         rate_features = {"BounceRates", "ExitRates"}
-        state = "WAITING_FOR_HISTORY" if set(missing).issubset(rate_features) else "INCOMPLETE_SESSION_DATA"
-        detail = (
-            "Waiting for enough completed-session history to calculate stable bounce/exit rates."
-            if state == "WAITING_FOR_HISTORY"
-            else "Required session telemetry is missing."
-        )
+        if set(missing).issubset(rate_features):
+            state = "WAITING_FOR_HISTORY"
+            detail = "Waiting for enough completed-session history to calculate stable bounce/exit rates."
+        elif session_ended:
+            state = "INCOMPLETE_SESSION_DATA"
+            detail = "This session ended without all required page-view and duration telemetry."
+        else:
+            state = "WAITING_FOR_SESSION_DATA"
+            detail = "Keep the session active while page views and durations are collected."
         return {
             "ready": False,
             "state": state,
@@ -145,7 +148,11 @@ def prediction_readiness(features, unavailable_features=None, session_ended=Fals
     return {
         "ready": row is not None,
         "state": "READY",
-        "detail": "All required model inputs are available.",
+        "detail": (
+            "Required inputs are available for an estimate from current session activity."
+            if not session_ended
+            else "All required model inputs are available."
+        ),
         "missing_features": [],
         "reasons": {},
     }

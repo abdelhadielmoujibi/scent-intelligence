@@ -350,6 +350,33 @@ export default function AdminDashboardPage() {
     };
   }, [fetchAllData]);
 
+  useEffect(() => {
+    if (activeTab !== "ml" || !accessToken) return;
+
+    let cancelled = false;
+    const refreshModelMetrics = async () => {
+      try {
+        const res = await fetch("/api/predictions/admin/model-metrics", {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          cache: "no-store",
+        });
+        if (res.ok && !cancelled) {
+          const data = (await res.json()) as ApiModelMetrics;
+          setMetrics(data);
+        }
+      } catch {
+        // Keep the last known accuracy visible when a refresh temporarily fails.
+      }
+    };
+
+    void refreshModelMetrics();
+    const intervalId = window.setInterval(() => void refreshModelMetrics(), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [accessToken, activeTab]);
+
   const handleManualRefresh = async () => {
     setRefreshing(true);
     setBannerMsg(null);
@@ -502,7 +529,10 @@ export default function AdminDashboardPage() {
       await fetchAllData();
     } else {
       if (data?.readiness) setSessionReadiness((current) => ({ ...current, [sessionId]: data.readiness }));
-      if (["WAITING_FOR_HISTORY", "WAITING_FOR_SESSION_DATA", "INCOMPLETE_SESSION_DATA"].includes(data?.code)) {
+      if (data?.code === "OUTCOME_ALREADY_RECORDED") {
+        setSessionReadiness((current) => ({ ...current, [sessionId]: { ready: false, state: data.code, detail: data.detail, missing_features: [] } }));
+        setBannerMsg(data.detail || "The purchase outcome is already recorded.");
+      } else if (["WAITING_FOR_HISTORY", "WAITING_FOR_SESSION_DATA", "INCOMPLETE_SESSION_DATA"].includes(data?.code)) {
         setBannerMsg(data.detail || "Prediction is waiting for session data.");
       } else {
         setErrorMsg(data?.detail || `Backend responded ${res.status} for session #${sessionId} prediction.`);
@@ -512,6 +542,12 @@ export default function AdminDashboardPage() {
 
   const isAdminUser = user?.role === "ADMIN";
   const effectiveOrders: OrderRecord[] = orders.length > 0 ? orders : previewOrders;
+  const evaluatedPredictions = metrics?.sessions_with_prediction_and_outcome ?? 0;
+  const correctPredictions =
+    (metrics?.confusion_matrix?.true_positive ?? 0) +
+    (metrics?.confusion_matrix?.true_negative ?? 0);
+  const accuracyRingValue = Math.max(0, Math.min(1, metrics?.accuracy ?? 0));
+  const accuracyRingCircumference = 2 * Math.PI * 42;
 
   return (
     <div className="min-h-screen bg-white text-[#1D1D1D]">
@@ -719,7 +755,47 @@ export default function AdminDashboardPage() {
                   <span>Model Accuracy</span>
                   <BarChart3 className="w-4 h-4 text-black" />
                 </div>
-                <div className="text-3xl font-light tabular-nums">
+                <div className="flex items-center gap-3">
+                  <svg className="h-24 w-24 shrink-0" viewBox="0 0 100 100" role="img" aria-label={metrics?.accuracy != null ? `Model accuracy ${(metrics.accuracy * 100).toFixed(1)} percent` : "Model accuracy waiting for confirmed outcomes"}>
+                    <circle cx="50" cy="50" r="42" fill="none" stroke="#E4E9EE" strokeWidth="8" />
+                    {evaluatedPredictions > 0 && (
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="42"
+                        fill="none"
+                        stroke="#D58C85"
+                        strokeWidth="8"
+                        strokeDasharray={`${(1 - accuracyRingValue) * accuracyRingCircumference} ${accuracyRingCircumference}`}
+                        strokeDashoffset={`${-accuracyRingValue * accuracyRingCircumference}`}
+                        transform="rotate(-90 50 50)"
+                      />
+                    )}
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="42"
+                      fill="none"
+                      stroke="#187A68"
+                      strokeWidth="8"
+                      strokeLinecap="round"
+                      strokeDasharray={`${accuracyRingValue * accuracyRingCircumference} ${accuracyRingCircumference}`}
+                      transform="rotate(-90 50 50)"
+                    />
+                    <text x="50" y="54" textAnchor="middle" className="fill-[#1D1D1D] text-[15px] font-semibold">
+                      {metrics?.accuracy != null ? `${(metrics.accuracy * 100).toFixed(1)}%` : "—"}
+                    </text>
+                  </svg>
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-[0.12em] text-[#767676]">Correct predictions</div>
+                    <div className="mt-1 text-xl tabular-nums">{evaluatedPredictions ? `${correctPredictions} / ${evaluatedPredictions}` : "—"}</div>
+                    {evaluatedPredictions > 0 && <div className="text-[10px] text-[#767676]">Incorrect: {evaluatedPredictions - correctPredictions}</div>}
+                    <p className="mt-1 text-[10px] leading-relaxed text-[#767676]">
+                      {evaluatedPredictions ? "Matching recorded outcomes." : "Waiting for recorded outcomes."}
+                    </p>
+                  </div>
+                </div>
+                <div className="sr-only">
                   {metrics?.accuracy != null ? `${(metrics.accuracy * 100).toFixed(1)}%` : "—"}
                 </div>
               </div>
@@ -1017,7 +1093,7 @@ export default function AdminDashboardPage() {
                           <td className="py-3 flex flex-wrap gap-2">
                             {(() => {
                               const readiness = sessionReadiness[s.id];
-                              const label = readiness?.ready ? "Ready" : readiness?.state === "PREDICTED" ? "Predicted" : readiness?.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : readiness?.state === "WAITING_FOR_SESSION_DATA" ? "Waiting for session end" : readiness?.state === "INCOMPLETE_SESSION_DATA" ? "Missing data" : "Inspect first";
+                              const label = readiness?.ready ? "Ready" : readiness?.state === "PREDICTED" ? "Predicted" : readiness?.state === "OUTCOME_ALREADY_RECORDED" ? "Outcome recorded" : readiness?.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : readiness?.state === "WAITING_FOR_SESSION_DATA" ? "Collecting session data" : readiness?.state === "INCOMPLETE_SESSION_DATA" ? "Missing data" : "Inspect first";
                               return <span title={readiness?.detail} className={`self-center text-[10px] ${readiness?.ready ? "text-[#315A3C]" : "text-[#8A5B24]"}`}>{label}</span>;
                             })()}
                             <button
@@ -1092,7 +1168,7 @@ export default function AdminDashboardPage() {
                     ))}
                   </div>
                   {selectedFeatures.data.prediction_readiness && <div className={`border p-3 text-xs ${selectedFeatures.data.prediction_readiness.ready ? "border-[#9BB7A4] bg-[#F4F8F4] text-[#315A3C]" : "border-[#E4C99B] bg-[#FCF8F0] text-[#76501F]"}`}>
-                    <strong>{selectedFeatures.data.prediction_readiness.ready ? "Ready to predict" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_SESSION_DATA" ? "Waiting for session data" : "More telemetry needed"}</strong>
+                    <strong>{selectedFeatures.data.prediction_readiness.ready ? "Ready to predict" : selectedFeatures.data.prediction_readiness.state === "OUTCOME_ALREADY_RECORDED" ? "Outcome already recorded" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_HISTORY" ? "Waiting for history" : selectedFeatures.data.prediction_readiness.state === "WAITING_FOR_SESSION_DATA" ? "Collecting session data" : "More telemetry needed"}</strong>
                     <span className="ml-2">{selectedFeatures.data.prediction_readiness.detail}</span>
                   </div>}
                   {Object.keys(selectedFeatures.data.prediction_readiness?.reasons || {}).length > 0 && <div className="border-t border-[#E5E5E5] pt-3 space-y-2">
