@@ -63,8 +63,12 @@ class CheckoutView(APIView):
             )
             if shopping_session.user_id and shopping_session.user_id != request.user.id:
                 return Response({"detail": "This session belongs to another customer."}, status=403)
-            if shopping_session.ended_at or shopping_session.revenue is True:
-                return Response({"detail": "This shopping session is already closed."}, status=400)
+            if shopping_session.ended_at or shopping_session.revenue is not None:
+                # The visit was already closed (for example by the inactivity
+                # cleanup worker) and has a recorded outcome. Never block a real
+                # order over analytics attribution: place the order without
+                # rewriting that session's historical label.
+                shopping_session = None
         cart = get_object_or_404(Cart.objects.prefetch_related("items"), user=request.user)
         cart_items = list(cart.items.select_related("product"))
         if not cart_items: return Response({"detail": "Your cart is empty."}, status=status.HTTP_400_BAD_REQUEST)

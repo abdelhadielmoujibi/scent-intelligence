@@ -15,38 +15,41 @@ export function ProductResolver({ id }: { id: string }) {
   useEffect(() => {
     let active = true;
     const sample = ABIR_PRODUCTS.find((item) => item.id === id);
-    const backendId = /^\d+$/.test(id) ? id : sample?.backendId?.toString();
+    const isNumericId = /^\d+$/.test(id);
 
     const loadProduct = async () => {
-      if (backendId) {
-        try {
-          const [productResponse, catalogResponse] = await Promise.all([
-            fetch(`/api/catalog/products/${backendId}`, { cache: "no-store" }),
-            fetch("/api/catalog/products", { cache: "no-store" }),
-          ]);
-          if (productResponse.status === 404) {
-            if (active) setState("not-found");
+      try {
+        // Resolve slugs against the live catalog instead of assuming the
+        // demo catalog's sample IDs match the database.
+        const catalogResponse = await fetch("/api/catalog/products", { cache: "no-store" });
+        if (catalogResponse.ok) {
+          const catalogData = await catalogResponse.json();
+          const rows: BackendProductRow[] = Array.isArray(catalogData)
+            ? catalogData
+            : Array.isArray(catalogData?.results)
+              ? catalogData.results
+              : [];
+          let row = rows.find((item) =>
+            isNumericId ? String(item.id) === id : item.slug?.toLowerCase() === id.toLowerCase()
+          );
+          if (!row && isNumericId) {
+            const productResponse = await fetch(`/api/catalog/products/${id}`, { cache: "no-store" });
+            if (productResponse.ok) row = (await productResponse.json()) as BackendProductRow;
+          }
+          if (!active) return;
+          if (!row) {
+            setState("not-found");
             return;
           }
-          if (productResponse.ok) {
-            const row = (await productResponse.json()) as BackendProductRow;
-            const current = toStorefrontProduct(row);
-            const catalogData = catalogResponse.ok ? await catalogResponse.json() : [];
-            const rows: BackendProductRow[] = Array.isArray(catalogData)
-              ? catalogData
-              : Array.isArray(catalogData?.results)
-                ? catalogData.results
-                : [];
-            if (!active) return;
-            setProduct(current);
-            setRelated(rows.filter((item) => item.id !== row.id).slice(0, 4).map(toStorefrontProduct));
-            setCatalogSource("backend");
-            setState("ready");
-            return;
-          }
-        } catch {
-          // Use the local sample only when the backend cannot be reached.
+          const current = row;
+          setProduct(toStorefrontProduct(current));
+          setRelated(rows.filter((item) => item.id !== current.id).slice(0, 4).map(toStorefrontProduct));
+          setCatalogSource("backend");
+          setState("ready");
+          return;
         }
+      } catch {
+        // Use the local sample only when the backend cannot be reached.
       }
 
       if (sample && active) {

@@ -134,6 +134,23 @@
   #content-main > .module { overflow: hidden; border: 1px solid #dfe6ef; border-radius: 10px; background: #fff; box-shadow: 0 2px 8px rgba(33,54,82,.04); }
   #content-main > .module caption { background: #eaf1f8; color: #183b63; }
   #content-main > .module th, #content-main > .module td, #content-main > .module a { color: #235783; }
+  .scent-model { display: grid; grid-template-columns: minmax(220px, 300px) 1fr; gap: 28px; align-items: center; margin: 0 0 16px; }
+  .scent-model__big { font-size: 52px; font-weight: 650; letter-spacing: -.04em; line-height: 1; color: #183b63; font-variant-numeric: tabular-nums; }
+  .scent-model__big--empty { font-size: 34px; color: #9aa7b8; }
+  .scent-model__sub { margin-top: 8px; color: #53657c; font-size: 13px; }
+  .scent-model__track { position: relative; height: 12px; margin: 14px 0 6px; overflow: visible; border-radius: 999px; background: #e9eef5; }
+  .scent-model__fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #10865d, #32b889); }
+  .scent-model__marker { position: absolute; top: -5px; width: 2px; height: 22px; background: #c38a16; }
+  .scent-model__legend { color: #718096; font-size: 11px; }
+  .scent-model__grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+  .scent-model__cell { padding: 12px 14px; border-radius: 10px; background: #f5f8fb; }
+  .scent-model__cell span { display: block; color: #68788e; font-size: 11px; }
+  .scent-model__cell strong { display: block; margin-top: 4px; color: #183b63; font-size: 22px; font-variant-numeric: tabular-nums; }
+  .scent-model__cell--good strong { color: #10865d; }
+  .scent-model__cell--bad strong { color: #b84432; }
+  .scent-model__notes { margin: 14px 0 0; padding: 0; list-style: none; color: #53657c; font-size: 12px; line-height: 1.6; }
+  .scent-model__warn { color: #8b6500; }
+  @media (max-width: 900px) { .scent-model { grid-template-columns: 1fr; } .scent-model__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   @media (max-width: 1100px) { .scent-dashboard__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .scent-dashboard__chart--wide { grid-column: span 7; } .scent-dashboard__chart--outcomes { grid-column: span 5; } }
   @media (max-width: 760px) { html body #container #content { padding: 18px 14px 28px !important; } .scent-dashboard__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .scent-dashboard__charts { grid-template-columns: 1fr; } .scent-dashboard__chart--wide, .scent-dashboard__chart--outcomes, .scent-dashboard__chart--stock { grid-column: 1; } .scent-dashboard__bar-list--stock { grid-template-columns: 1fr; } }
 </style>
@@ -159,6 +176,46 @@
     <div class="scent-dashboard__card scent-dashboard__card--no-purchases"><span class="scent-dashboard__label">Did not purchase</span><span class="scent-dashboard__value">{{ dashboard_no_purchases }}</span></div>
     <div class="scent-dashboard__card scent-dashboard__card--pending"><span class="scent-dashboard__label">Outcome pending</span><span class="scent-dashboard__value">{{ dashboard_pending_outcomes }}</span></div>
   </div>
+
+  <section class="scent-dashboard__chart" aria-labelledby="model-accuracy-title" style="margin: 0 0 16px;">
+    <div class="scent-dashboard__chart-header">
+      <h3 id="model-accuracy-title" class="scent-dashboard__chart-title">Purchase model accuracy</h3>
+      <span class="scent-dashboard__preview-tag">{% if model_available %}LIVE · {{ model_version }}{% else %}MODEL UNAVAILABLE{% endif %}</span>
+    </div>
+    <p class="scent-dashboard__chart-caption">How often the model's prediction matched what the visitor actually did (purchased or not). Only real sessions with both a prediction and a known outcome are counted.</p>
+
+    <div class="scent-model">
+      <div>
+        {% if model_accuracy is not None %}
+          <div class="scent-model__big">{{ model_accuracy }}%</div>
+          <div class="scent-model__sub">correct · {{ model_correct }} of {{ model_evaluated }} predictions</div>
+          <div class="scent-model__track" role="img" aria-label="Accuracy {{ model_accuracy }}%, always-no-purchase baseline {{ model_baseline_accuracy }}%">
+            <div class="scent-model__fill" style="width: {{ model_accuracy|stringformat:'.1f' }}%"></div>
+            <div class="scent-model__marker" style="left: {{ model_baseline_accuracy|stringformat:'.1f' }}%" title="Baseline {{ model_baseline_accuracy }}%"></div>
+          </div>
+          <div class="scent-model__legend">Gold line = {{ model_baseline_accuracy }}%, the score of always guessing the most common outcome.</div>
+        {% else %}
+          <div class="scent-model__big scent-model__big--empty">—</div>
+          <div class="scent-model__sub">No predictions with a known outcome yet.</div>
+        {% endif %}
+      </div>
+
+      <div>
+        <div class="scent-model__grid">
+          <div class="scent-model__cell scent-model__cell--good"><span>Predicted buy · bought</span><strong>{{ model_counts.tp }}</strong></div>
+          <div class="scent-model__cell scent-model__cell--good"><span>Predicted no buy · didn't buy</span><strong>{{ model_counts.tn }}</strong></div>
+          <div class="scent-model__cell scent-model__cell--bad"><span>Predicted buy · didn't buy</span><strong>{{ model_counts.fp }}</strong></div>
+          <div class="scent-model__cell scent-model__cell--bad"><span>Predicted no buy · bought</span><strong>{{ model_counts.fn }}</strong></div>
+        </div>
+        <ul class="scent-model__notes">
+          {% if model_purchases_caught is not None %}<li>Buyers the model spotted in advance: <strong>{{ model_purchases_caught }}%</strong></li>{% endif %}
+          <li>Predictions still waiting for an outcome: {{ model_pending_outcome }}</li>
+          {% if model_benchmark_accuracy is not None %}<li>Offline test benchmark (UCI dataset, not this store): {{ model_benchmark_accuracy }}% correct; always guessing "no purchase" scores {{ model_benchmark_baseline }}% there.</li>{% endif %}
+          {% if model_small_sample %}<li class="scent-model__warn">Fewer than 30 evaluated predictions — this percentage can still swing a lot.</li>{% endif %}
+        </ul>
+      </div>
+    </div>
+  </section>
 
   <div class="scent-dashboard__charts" aria-label="Store charts">
     <section class="scent-dashboard__chart scent-dashboard__chart--wide" aria-labelledby="session-chart-title">

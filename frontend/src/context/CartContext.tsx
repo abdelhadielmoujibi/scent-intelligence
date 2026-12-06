@@ -18,13 +18,15 @@ export interface CartItem {
 
 export interface OrderRecord {
   id: number | string;
-  status: "PENDING" | "CONFIRMED" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED";
+  status: "PENDING" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED";
   total: string | number;
   shipping_name: string;
   shipping_phone?: string;
   shipping_address: string;
   shipping_city: string;
   shipping_postal_code?: string;
+  gift_wrap?: boolean;
+  gift_message?: string;
   items: {
     id: number | string;
     product_name: string;
@@ -70,6 +72,7 @@ interface CartContextValue {
 
 const PREVIEW_ORDERS_KEY = "abir_preview_orders_v1";
 const GUEST_CART_KEY = "abir_guest_cart_v1";
+const WISHLIST_KEY = "abir_wishlist_v1";
 const GUEST_CART_MERGE_PREFIX = "abir_guest_cart_merge_v1_";
 
 interface BackendCartItem {
@@ -140,10 +143,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   const [storedItems, setStoredItems] = useState<CartItem[]>([]);
   const [itemsOwner, setItemsOwner] = useState<string | null>(null);
-  const [wishlistIds, setWishlistIds] = useState<string[]>([
-    "abir-st-moritz",
-    "noir-exclusif-coffret",
-  ]);
+  const [wishlistIds, setWishlistIds] = useState<string[]>([]);
+  const [wishlistHydrated, setWishlistHydrated] = useState(false);
   const [previewOrders, setPreviewOrders] = useState<OrderRecord[]>([]);
   const [isBagOpen, setIsBagOpen] = useState(false);
   const [isWishlistOpen, setIsWishlistOpen] = useState(false);
@@ -164,6 +165,29 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
     setItemsOwner("guest");
     setGuestCartHydrated(true);
   }, []);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(WISHLIST_KEY);
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      if (Array.isArray(parsed)) {
+        setWishlistIds(parsed.filter((value): value is string => typeof value === "string"));
+      }
+    } catch {
+      // Start with an empty saved selection if storage is unavailable or corrupt.
+    }
+    setWishlistHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!wishlistHydrated) return;
+    try {
+      if (wishlistIds.length) localStorage.setItem(WISHLIST_KEY, JSON.stringify(wishlistIds));
+      else localStorage.removeItem(WISHLIST_KEY);
+    } catch {
+      // The saved selection still works for this page view.
+    }
+  }, [wishlistHydrated, wishlistIds]);
 
   useEffect(() => {
     document.body.classList.toggle("high-contrast", highContrast);
@@ -228,7 +252,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           const plannedKeys = new Set(plan.map((entry) => guestCartEntryKey(entry.productId, entry.customNote)));
           const quantities = new Map<string, { productId: number; customNote: string; quantity: number }>();
           for (const item of guestItems) {
-            const resolved = item.backendProductId ?? resolveVerifiedProductId(item.id);
+            const resolved = resolveVerifiedProductId(item.id) ?? item.backendProductId;
             if (!resolved) continue;
             const customNote = item.customNote?.trim() ?? "";
             const key = guestCartEntryKey(resolved, customNote);
@@ -272,7 +296,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
           cart = (await response.json()) as BackendCartPayload;
           completedKeys.add(guestCartEntryKey(entry.productId, entry.customNote));
           const guestCartSaved = writeGuestCart(guestItems.filter((item) => {
-            const resolved = item.backendProductId ?? resolveVerifiedProductId(item.id);
+            const resolved = resolveVerifiedProductId(item.id) ?? item.backendProductId;
             const key = resolved ? guestCartEntryKey(resolved, item.customNote?.trim() ?? "") : "";
             return !completedKeys.has(key);
           }));
@@ -393,7 +417,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const updateQty = (key: string, delta: number) => {
     const current = items.find((item) => item.key === key);
     if (!current) return;
-    const productId = current.backendProductId ?? resolveVerifiedProductId(current.id);
+    const productId = resolveVerifiedProductId(current.id) ?? current.backendProductId;
     const nextQuantity = current.quantity + delta;
 
     if (authMode === "backend") {
@@ -430,7 +454,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const removeItem = (key: string) => {
     const current = items.find((item) => item.key === key);
     if (!current) return;
-    const productId = current.backendProductId ?? resolveVerifiedProductId(current.id);
+    const productId = resolveVerifiedProductId(current.id) ?? current.backendProductId;
 
     if (authMode === "backend") {
       if (!accessToken || !current.backendCartItemId) {

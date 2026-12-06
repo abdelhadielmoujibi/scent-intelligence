@@ -186,9 +186,9 @@ interface SessionFeatureContract {
   };
 }
 
+// Must match backend Order.Status choices.
 const ORDER_STATUSES: OrderRecord["status"][] = [
   "PENDING",
-  "CONFIRMED",
   "PROCESSING",
   "SHIPPED",
   "DELIVERED",
@@ -550,7 +550,7 @@ export default function AdminDashboardPage() {
               ADMINISTRATION &amp; ML CONSOLE
             </h1>
             <p className="text-xs text-[#666666] max-w-2xl leading-relaxed">
-              Manage fragrance catalog inventory, advance order fulfillment statuses, inspect the 17 behavioral session features, and monitor purchase prediction metrics.
+              Manage fragrance catalog inventory, advance order fulfillment statuses, inspect the 11 model input features for each session, and monitor purchase prediction metrics.
             </p>
           </div>
 
@@ -1396,7 +1396,7 @@ export default function AdminDashboardPage() {
                         ))
                       : ABIR_PRODUCTS.map((p) => (
                           <tr key={p.id} className="border-b border-[#F2F2F2]">
-                            <td className="py-3 pr-4 font-mono">#{p.backendId}</td>
+                            <td className="py-3 pr-4 font-mono">{p.id}</td>
                             <td className="py-3 pr-4">
                               <div className="font-medium uppercase">{p.name}</div>
                               <div className="text-[11px] text-[#767676]">

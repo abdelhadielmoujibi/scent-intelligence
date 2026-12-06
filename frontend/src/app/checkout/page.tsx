@@ -87,6 +87,8 @@ export default function CheckoutPage() {
     shipping_address: shippingAddress.trim(),
     shipping_city: shippingCity.trim(),
     shipping_postal_code: shippingPostalCode.trim() || undefined,
+    gift_wrap: giftWrap,
+    gift_message: giftMessage.trim(),
     items: items.map((item, idx) => ({
       id: idx + 1,
       product_name: item.name,
@@ -136,6 +138,8 @@ export default function CheckoutPage() {
           shipping_address: shippingAddress.trim(),
           shipping_city: shippingCity.trim(),
           shipping_postal_code: shippingPostalCode.trim(),
+          gift_wrap: giftWrap,
+          gift_message: giftMessage.trim().slice(0, 200),
         };
 
         const sendCheckout = async (token: string) =>
@@ -247,6 +251,12 @@ export default function CheckoutPage() {
                 </p>
                 {confirmedOrder.shipping_phone && (
                   <p className="text-[#767676]">{confirmedOrder.shipping_phone}</p>
+                )}
+                {confirmedOrder.gift_wrap && (
+                  <p className="text-[#4A4A4A]">Signature gift box included</p>
+                )}
+                {confirmedOrder.gift_message && (
+                  <p className="italic text-[#666666]">“{confirmedOrder.gift_message}”</p>
                 )}
               </div>
 

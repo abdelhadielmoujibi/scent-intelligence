@@ -22,12 +22,12 @@ function asNumber(value: string | number | null | undefined, fallback: number): 
 }
 
 export function toStorefrontProduct(row: BackendProductRow): AbirProduct {
-  const template = ABIR_PRODUCTS.find(
-    (product) =>
-      product.backendId === row.id ||
-      product.id.toLowerCase() === row.slug?.toLowerCase() ||
-      product.name.toLowerCase() === row.name.toLowerCase()
-  );
+  // Match artwork/notes by slug (then name). Never by numeric ID: database IDs
+  // depend on insertion order and differ from the demo catalog's sample IDs.
+  const slug = row.slug?.toLowerCase();
+  const template =
+    (slug ? ABIR_PRODUCTS.find((product) => product.id.toLowerCase() === slug) : undefined) ??
+    ABIR_PRODUCTS.find((product) => product.name.toLowerCase() === row.name.toLowerCase());
   const price = asNumber(row.price, template?.price ?? 0);
   const volume = row.volume_ml || template?.volume_ml || 0;
   const concentration = row.concentration || template?.concentration || "Fragrance";

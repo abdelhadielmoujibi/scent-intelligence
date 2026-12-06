@@ -17,6 +17,8 @@ class Order(models.Model):
     shipping_address = models.TextField()
     shipping_city = models.CharField(max_length=100)
     shipping_postal_code = models.CharField(max_length=30, blank=True)
+    gift_wrap = models.BooleanField(default=False)
+    gift_message = models.CharField(max_length=200, blank=True, default="")
     idempotency_key = models.CharField(max_length=64, null=True, blank=True)
     request_fingerprint = models.CharField(max_length=64, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

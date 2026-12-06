@@ -123,6 +123,7 @@ class ScentAdminSite(AdminSite):
             recent_sessions = list(sessions.select_related("user").annotate(event_count=Count("events"))[:20])
 
         extra_context = extra_context or {}
+        extra_context.update(self._model_accuracy_context())
         extra_context.update({
             "dashboard_total_users": get_user_model().objects.count(),
             "dashboard_active_products": Product.objects.filter(is_active=True).count(),
@@ -143,3 +144,54 @@ class ScentAdminSite(AdminSite):
             "dashboard_top_visitors": top_visitors,
         })
         return super().index(request, extra_context=extra_context)
+
+    @staticmethod
+    def _model_accuracy_context():
+        """How often stored predictions matched the real purchase outcome.
+
+        Only real data is used (never the sample preview values): consented
+        sessions that have both a stored prediction from the active model and
+        an observed outcome.
+        """
+        from apps.predictions.inference import model_status
+        from apps.tracking.models import ShoppingSession
+
+        model = model_status()
+        version = model.get("version")
+        predicted = ShoppingSession.objects.filter(analytics_consent=True, predicted_purchase__isnull=False)
+        if version:
+            predicted = predicted.filter(model_version=version)
+        evaluated = predicted.filter(revenue__isnull=False)
+        counts = evaluated.aggregate(
+            tp=Count("pk", filter=Q(predicted_purchase=True, revenue=True)),
+            tn=Count("pk", filter=Q(predicted_purchase=False, revenue=False)),
+            fp=Count("pk", filter=Q(predicted_purchase=True, revenue=False)),
+            fn=Count("pk", filter=Q(predicted_purchase=False, revenue=True)),
+        )
+        total = sum(counts.values())
+        correct = counts["tp"] + counts["tn"]
+        purchases = counts["tp"] + counts["fn"]
+
+        def percent(part, whole):
+            return round(part / whole * 100, 1) if whole else None
+
+        benchmark = model.get("training_metrics") or {}
+        benchmark_accuracy = benchmark.get("accuracy")
+        test_purchase_rate = benchmark.get("test_purchase_rate")
+        return {
+            "model_available": model.get("available", False),
+            "model_version": version,
+            "model_evaluated": total,
+            "model_correct": correct,
+            "model_wrong": total - correct,
+            "model_accuracy": percent(correct, total),
+            # A model that always says "no purchase" would score this; real
+            # accuracy should be compared against it, not against 0%.
+            "model_baseline_accuracy": percent(max(purchases, total - purchases), total),
+            "model_purchases_caught": percent(counts["tp"], purchases),
+            "model_counts": counts,
+            "model_pending_outcome": predicted.filter(revenue__isnull=True).count(),
+            "model_small_sample": 0 < total < 30,
+            "model_benchmark_accuracy": round(benchmark_accuracy * 100, 1) if benchmark_accuracy is not None else None,
+            "model_benchmark_baseline": round((1 - test_purchase_rate) * 100, 1) if test_purchase_rate is not None else None,
+        }

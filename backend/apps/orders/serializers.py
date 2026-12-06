@@ -6,7 +6,7 @@ class OrderItemSerializer(serializers.ModelSerializer):
 
 class OrderSerializer(serializers.ModelSerializer):
     items = OrderItemSerializer(many=True, read_only=True)
-    class Meta: model = Order; fields = ("id", "status", "total", "shipping_name", "shipping_phone", "shipping_address", "shipping_city", "shipping_postal_code", "items", "created_at")
+    class Meta: model = Order; fields = ("id", "status", "total", "shipping_name", "shipping_phone", "shipping_address", "shipping_city", "shipping_postal_code", "gift_wrap", "gift_message", "items", "created_at")
 
 class CheckoutSerializer(serializers.Serializer):
     session_token = serializers.CharField(max_length=64, required=False, write_only=True)
@@ -15,6 +15,8 @@ class CheckoutSerializer(serializers.Serializer):
     shipping_address = serializers.CharField()
     shipping_city = serializers.CharField(max_length=100)
     shipping_postal_code = serializers.CharField(max_length=30, required=False, allow_blank=True)
+    gift_wrap = serializers.BooleanField(required=False, default=False)
+    gift_message = serializers.CharField(max_length=200, required=False, allow_blank=True, default="")
 
 class OrderStatusSerializer(serializers.ModelSerializer):
     class Meta:

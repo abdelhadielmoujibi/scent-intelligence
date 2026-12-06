@@ -93,7 +93,7 @@ export function AbirOverlays() {
       })
     : catalogProducts.slice(0, 4);
 
-  const wishlistProducts = ABIR_PRODUCTS.filter((p) =>
+  const wishlistProducts = catalogProducts.filter((p) =>
     wishlistIds.includes(p.id)
   );
 
@@ -253,12 +253,12 @@ export function AbirOverlays() {
                         <button
                           onClick={() => {
                             addItem({
-                              key: `${p.id}-${p.sizes[0].label}`,
+                              key: `${p.id}-${p.sizes[p.sizes.length - 1].label}`,
                               id: p.id,
                               backendProductId: p.backendId,
                               name: p.name,
-                              subtitle: `${p.sizes[0].label} · ${p.subtitle}`,
-                              price: p.price,
+                              subtitle: `${p.sizes[p.sizes.length - 1].label} · ${p.subtitle}`,
+                              price: p.sizes[p.sizes.length - 1].price,
                             });
                             closeWishlist();
                           }}
@@ -401,6 +401,7 @@ export function AbirOverlays() {
                 <input
                   type="text"
                   value={giftMessage}
+                  maxLength={200}
                   onChange={(e) => setGiftMessage(e.target.value)}
                   placeholder="ADD A PERSONAL GIFT MESSAGE..."
                   className="w-full text-[11px] px-3 py-2 border border-[#D4D4D4] outline-none placeholder:text-[#999999]"
