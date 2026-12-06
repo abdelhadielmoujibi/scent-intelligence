@@ -3,8 +3,10 @@
 
 {% block content %}
 <style>
-  #content-main { float: none; width: 100%; }
-  #content-related { display: none; }
+  #content { width: auto; max-width: none; }
+  #content.colMS { display: block; }
+  #content.colMS #content-main { float: none; width: 100% !important; max-width: none; }
+  #content.colMS #content-related { display: none !important; }
   .scent-dashboard { --dash-ink: #f4f0e8; --dash-muted: #aeb9b6; --dash-panel: #172321; --dash-line: rgba(221, 232, 221, .11); --dash-teal: #77c6ae; --dash-gold: #d7b779; margin: 0 0 36px; color: var(--dash-ink); }
   .scent-dashboard__hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: 4px 0 24px; padding: 24px 28px; border: 1px solid var(--dash-line); border-radius: 18px; background: radial-gradient(ellipse at 92% 0%, rgba(119, 198, 174, .17), transparent 35%), linear-gradient(125deg, #1b2a27, #171d1c 72%); }
   .scent-dashboard__eyebrow { margin: 0 0 8px; color: var(--dash-teal); font-size: 10px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
@@ -15,7 +17,6 @@
   .scent-dashboard__cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
   .scent-dashboard__card { position: relative; min-height: 112px; overflow: hidden; padding: 17px 18px; border: 1px solid var(--dash-line); border-radius: 14px; background: linear-gradient(145deg, #202725, #191f1e); }
   .scent-dashboard__card::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--card-accent, var(--dash-teal)); content: ""; }
-  .scent-dashboard__card::after { position: absolute; right: -24px; bottom: -42px; width: 95px; height: 95px; border: 1px solid color-mix(in srgb, var(--card-accent, var(--dash-teal)) 30%, transparent); border-radius: 50%; content: ""; }
   .scent-dashboard__card--users { --card-accent: #b7a3eb; }
   .scent-dashboard__card--products { --card-accent: #77c6ae; }
   .scent-dashboard__card--stock { --card-accent: #d7b779; }
