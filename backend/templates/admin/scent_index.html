@@ -13,6 +13,24 @@
   .scent-dashboard__action { display: inline-block; padding: 9px 13px; border-radius: 7px; background: #5c3b96; color: #fff !important; font-weight: 600; text-decoration: none; }
   .scent-dashboard__action:hover { background: #452b78; }
   .scent-dashboard__section { margin: 22px 0; }
+  .scent-dashboard__charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; margin: 0 0 24px; }
+  .scent-dashboard__chart { min-width: 0; padding: 16px; border: 1px solid var(--border-color, #dedbe8); border-radius: 10px; background: var(--darkened-bg, #fff); }
+  .scent-dashboard__chart-title { margin: 0 0 4px; color: var(--body-fg, #242038); font-size: 16px; font-weight: 700; }
+  .scent-dashboard__chart-caption { margin: 0 0 14px; color: var(--body-quiet-color, #716d7d); font-size: 12px; }
+  .scent-dashboard__chart-svg { display: block; width: 100%; height: auto; overflow: visible; }
+  .scent-dashboard__chart-grid { stroke: var(--border-color, #dedbe8); stroke-width: 1; }
+  .scent-dashboard__chart-axis { fill: var(--body-quiet-color, #716d7d); font-size: 11px; }
+  .scent-dashboard__chart-bar { fill: var(--primary, #5c3b96); opacity: .88; }
+  .scent-dashboard__chart-empty { display: grid; min-height: 150px; place-items: center; color: var(--body-quiet-color, #716d7d); font-size: 13px; text-align: center; }
+  .scent-dashboard__bar-list { display: grid; gap: 14px; }
+  .scent-dashboard__bar-label { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; color: var(--body-fg, #242038); font-size: 12px; }
+  .scent-dashboard__bar-label > span { min-width: 0; overflow-wrap: anywhere; }
+  .scent-dashboard__bar-track { height: 9px; overflow: hidden; border-radius: 999px; background: var(--border-color, #dedbe8); }
+  .scent-dashboard__bar-fill { height: 100%; border-radius: inherit; background: var(--primary, #5c3b96); }
+  .scent-dashboard__bar-fill--purchased { background: #32a879; }
+  .scent-dashboard__bar-fill--not-purchased { background: #8170c4; }
+  .scent-dashboard__bar-fill--pending { background: #d39a32; }
+  .scent-dashboard__bar-fill--low { background: #d05a5a; }
   .scent-dashboard__table-wrap { overflow-x: auto; }
   .scent-dashboard table { width: 100%; border-collapse: collapse; }
   .scent-dashboard th, .scent-dashboard td { padding: 9px 10px; border-bottom: 1px solid var(--border-color, #dedbe8); text-align: left; }
@@ -34,6 +52,69 @@
     <div class="scent-dashboard__card"><span class="scent-dashboard__label">Did not purchase</span><span class="scent-dashboard__value">{{ dashboard_no_purchases }}</span></div>
     <div class="scent-dashboard__card"><span class="scent-dashboard__label">Outcome pending</span><span class="scent-dashboard__value">{{ dashboard_pending_outcomes }}</span></div>
   </div>
+
+  <div class="scent-dashboard__charts" aria-label="Store charts">
+    <section class="scent-dashboard__chart" aria-labelledby="session-chart-title">
+      <h3 id="session-chart-title" class="scent-dashboard__chart-title">Visitor sessions</h3>
+      <p class="scent-dashboard__chart-caption">Daily sessions over the last 14 days</p>
+      {% if dashboard_visits %}
+        <svg class="scent-dashboard__chart-svg" viewBox="0 0 760 220" role="img" aria-label="Daily visitor sessions over the last 14 days">
+          <title>Visitor sessions by day</title>
+          {% for tick in dashboard_session_grid %}
+            <line class="scent-dashboard__chart-grid" x1="38" y1="{{ tick.y }}" x2="744" y2="{{ tick.y }}"></line>
+            <text class="scent-dashboard__chart-axis" x="30" y="{{ tick.y|add:4 }}" text-anchor="end">{{ tick.value }}</text>
+          {% endfor %}
+          {% for point in dashboard_session_chart %}
+            <rect class="scent-dashboard__chart-bar" x="{{ point.x }}" y="{{ point.y }}" width="28" height="{{ point.height }}" rx="4">
+              <title>{{ point.day|date:"M j" }}: {{ point.count }} sessions</title>
+            </rect>
+            <text class="scent-dashboard__chart-axis" x="{{ point.x|add:14 }}" y="204" text-anchor="middle">{{ point.day|date:"j" }}</text>
+          {% endfor %}
+        </svg>
+      {% else %}
+        <div class="scent-dashboard__chart-empty">No visitor sessions yet. Daily activity will appear here.</div>
+      {% endif %}
+    </section>
+
+    <section class="scent-dashboard__chart" aria-labelledby="outcome-chart-title">
+      <h3 id="outcome-chart-title" class="scent-dashboard__chart-title">Visit outcomes</h3>
+      <p class="scent-dashboard__chart-caption">Purchase status across tracked sessions</p>
+      {% if dashboard_visits %}
+        <div class="scent-dashboard__bar-list">
+          {% for row in dashboard_outcome_chart %}
+            <div>
+              <div class="scent-dashboard__bar-label"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div>
+              <div class="scent-dashboard__bar-track" role="img" aria-label="{{ row.label }}: {{ row.count }}">
+                <div class="scent-dashboard__bar-fill scent-dashboard__bar-fill--{{ row.kind }}" style="width: {{ row.percent }}%"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="scent-dashboard__chart-empty">Outcomes will appear after visitor sessions are recorded.</div>
+      {% endif %}
+    </section>
+
+    <section class="scent-dashboard__chart" aria-labelledby="stock-chart-title">
+      <h3 id="stock-chart-title" class="scent-dashboard__chart-title">Stock by product</h3>
+      <p class="scent-dashboard__chart-caption">Top active products by units in stock · red means 5 or fewer</p>
+      {% if dashboard_stock_chart %}
+        <div class="scent-dashboard__bar-list">
+          {% for row in dashboard_stock_chart %}
+            <div>
+              <div class="scent-dashboard__bar-label"><span>{{ row.name }}</span><strong>{{ row.stock }}</strong></div>
+              <div class="scent-dashboard__bar-track" role="img" aria-label="{{ row.name }}: {{ row.stock }} units in stock">
+                <div class="scent-dashboard__bar-fill{% if row.is_low %} scent-dashboard__bar-fill--low{% endif %}" style="width: {{ row.percent }}%"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      {% else %}
+        <div class="scent-dashboard__chart-empty">Add active products to see stock levels.</div>
+      {% endif %}
+    </section>
+  </div>
+
   <div class="scent-dashboard__actions">
     <a class="scent-dashboard__action" href="{% url 'admin:accounts_user_changelist' %}">Manage users</a>
     <a class="scent-dashboard__action" href="{% url 'admin:catalog_product_changelist' %}">Products and stock</a>
