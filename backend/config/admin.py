@@ -158,7 +158,16 @@ class ScentAdminSite(AdminSite):
             "dashboard_total_users": display_count(get_user_model().objects.count()),
             "dashboard_active_products": display_count(Product.objects.filter(is_active=True).count()),
             "dashboard_stock_units": display_count(Product.objects.filter(is_active=True).aggregate(total=Sum("stock"))["total"] or 0),
-            "dashboard_low_stock": Product.objects.filter(is_active=True, stock__lte=5).count() or "Clear",
+            # A count, not "Clear": with no active products there is nothing to
+            # report ("—"); otherwise 0 is a real, good answer.
+            "dashboard_low_stock": (
+                Product.objects.filter(is_active=True, stock__lte=5).count()
+                if Product.objects.filter(is_active=True).exists() else "—"
+            ),
+            "dashboard_low_stock_hint": (
+                "Products with 5 units or fewer"
+                if Product.objects.filter(is_active=True).exists() else "No active products yet"
+            ),
             "dashboard_visits": display_count(dashboard_visits),
             "dashboard_show_sample_analytics": show_sample_analytics,
             "dashboard_identified_visitors": display_count(identified_visitors),

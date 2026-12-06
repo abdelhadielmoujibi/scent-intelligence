@@ -116,6 +116,7 @@
   .scent-dashboard__card--pending { --tile-bg: linear-gradient(135deg,#c38a16,#a86d0c); }
   .scent-dashboard__label { max-width: none; margin-bottom: 13px; color: rgba(255,255,255,.87); font-size: 11px; }
   .scent-dashboard__value { color: #fff; font-size: 28px; }
+  .scent-dashboard__hint { display: block; margin-top: 8px; color: rgba(255,255,255,.85); font-size: 11px; }
   .scent-dashboard__charts { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
   .scent-dashboard__chart { padding: 18px 20px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgba(33, 54, 82, .06); }
   .scent-dashboard__chart--wide { grid-column: span 8; }
@@ -178,13 +179,13 @@
   @media (max-width: 1100px) { .scent-dashboard__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .scent-dashboard__chart--wide { grid-column: span 7; } .scent-dashboard__chart--outcomes { grid-column: span 5; } }
   @media (max-width: 760px) { html body #container #content { padding: 18px 14px 28px !important; } .scent-dashboard__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .scent-dashboard__charts { grid-template-columns: 1fr; } .scent-dashboard__chart--wide, .scent-dashboard__chart--outcomes, .scent-dashboard__chart--stock { grid-column: 1; } .scent-dashboard__bar-list--stock { grid-template-columns: 1fr; } }
   /* Keep Django dark-mode styles from making report and admin-list rows black. */
-  html body #container #content-main .scent-dashboard__table-wrap,
-  html body #container #content-main .scent-dashboard__table-wrap table { background: #fff !important; }
-  html body #container #content-main .scent-dashboard__table-wrap th { background: #edf3f9 !important; color: #53657c !important; }
-  html body #container #content-main .scent-dashboard__table-wrap td { color: #26364a !important; }
-  html body #container #content-main .scent-dashboard__table-wrap tbody tr:nth-child(odd) td { background: #fff !important; }
-  html body #container #content-main .scent-dashboard__table-wrap tbody tr:nth-child(even) td { background: #f5f8fc !important; }
-  html body #container #content-main .scent-dashboard__table-wrap td a { color: #1268a8 !important; }
+  html body #container #content .scent-dashboard__table-wrap,
+  html body #container #content .scent-dashboard__table-wrap table { background: #fff !important; }
+  html body #container #content .scent-dashboard__table-wrap th { background: #edf3f9 !important; color: #53657c !important; }
+  html body #container #content .scent-dashboard__table-wrap td { color: #172b45 !important; font-size: 13px; }
+  html body #container #content .scent-dashboard__table-wrap tbody tr:nth-child(odd) td { background: #fff !important; }
+  html body #container #content .scent-dashboard__table-wrap tbody tr:nth-child(even) td { background: #f5f8fc !important; }
+  html body #container #content .scent-dashboard__table-wrap td a { color: #1268a8 !important; }
   html body #container #content-main > .module,
   html body #container #content-main > .module table { background: #fff !important; }
   html body #container #content-main > .module caption { background: #eaf1f8 !important; color: #183b63 !important; }
@@ -213,7 +214,7 @@
     <div class="scent-dashboard__card scent-dashboard__card--users"><span class="scent-dashboard__label">Customers and admins</span><span class="scent-dashboard__value">{{ dashboard_total_users }}</span></div>
     <div class="scent-dashboard__card scent-dashboard__card--products"><span class="scent-dashboard__label">Active products</span><span class="scent-dashboard__value">{{ dashboard_active_products }}</span></div>
     <div class="scent-dashboard__card scent-dashboard__card--stock"><span class="scent-dashboard__label">Units in stock</span><span class="scent-dashboard__value">{{ dashboard_stock_units }}</span></div>
-    <div class="scent-dashboard__card scent-dashboard__card--low"><span class="scent-dashboard__label">Low stock · 5 or fewer</span><span class="scent-dashboard__value">{{ dashboard_low_stock }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--low"><span class="scent-dashboard__label">Low-stock products</span><span class="scent-dashboard__value">{{ dashboard_low_stock }}</span><span class="scent-dashboard__hint">{{ dashboard_low_stock_hint }}</span></div>
     <div class="scent-dashboard__card scent-dashboard__card--visits"><span class="scent-dashboard__label">Visitor sessions</span><span class="scent-dashboard__value">{{ dashboard_visits }}</span></div>
     <div class="scent-dashboard__card scent-dashboard__card--identified"><span class="scent-dashboard__label">Identified visitors</span><span class="scent-dashboard__value">{{ dashboard_identified_visitors }}</span></div>
     <div class="scent-dashboard__card scent-dashboard__card--guests"><span class="scent-dashboard__label">Guest sessions</span><span class="scent-dashboard__value">{{ dashboard_guest_visits }}</span></div>
