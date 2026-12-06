@@ -22,7 +22,7 @@ services:
     build: ./backend
     container_name: scent-backend
     restart: unless-stopped
-    command: ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"]
+    command: ["sh", "-c", "python manage.py migrate && python manage.py seed_initial_catalog && python manage.py runserver 0.0.0.0:8000"]
     volumes:
       - ./backend:/app
       - ./backend/media:/app/media
@@ -32,7 +32,7 @@ services:
     env_file:
       - .env
     environment:
-      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1},web
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1},${PUBLIC_IP:-145.241.175.207},web
       DJANGO_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD}
       ML_MODEL_PATH: /ml-model/xgboost/tracker_compatible_model.pkl
     depends_on:

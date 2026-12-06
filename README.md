@@ -57,7 +57,7 @@ The Next.js API routes proxy browser requests to Django. Django owns authenticat
 
    The password is read from `ADMIN_PASSWORD`. Superusers receive the application `ADMIN` role. Skip this if the admin already exists.
 
-The database starts with an empty catalog. Migrations create tables only; they do not create product or category records. Sign in to the dashboard and add a category before adding products. The bundled images are static frontend assets and do not create catalog records by themselves.
+On startup, Compose adds the 16 bundled demo products and their categories if there are no active products in active categories. Existing visible catalog data is left unchanged. The product cards use the bundled frontend artwork and generated bottle illustrations, so a separate image upload is not needed for these demo products.
 
 | Service | Address |
 | --- | --- |
@@ -68,7 +68,7 @@ The database starts with an empty catalog. Migrations create tables only; they d
 | Django admin | <http://localhost:8000/> (redirects to `/admin/`) |
 | PostgreSQL | `localhost:5432` |
 
-For a cloud VM, open ports 3000 and 8000 in its firewall/security group. Add the VM's public IP or domain to `ALLOWED_HOSTS` in `.env`; use `http://<VM-IP>:3000/admin/` for the application dashboard and `http://<VM-IP>:8000/` for Django admin. Create the superuser once as above. Add catalog categories and products in the application dashboard; an empty database returns an empty catalog even when the frontend image files are present.
+For a cloud VM, open ports 3000 and 8000 in its firewall/security group. Compose adds `PUBLIC_IP` (default `145.241.175.207`, from the provided VM log) to Django's allowed hosts; change it in `.env` if the VM IP changes. Add any domain name to `ALLOWED_HOSTS` too. Use `http://<VM-IP>:3000/admin/` for the application dashboard and `http://<VM-IP>:8000/` for Django admin. Create the superuser once as above. If the database already has visible products, the automatic demo seed leaves it alone; add products through the application dashboard in that case.
 
 The storefront calls same-origin Next.js API routes, which proxy requests to Django over the Compose network. Django browser origins are controlled by `CORS_ALLOWED_ORIGINS` for any direct browser-to-API integrations.
 
