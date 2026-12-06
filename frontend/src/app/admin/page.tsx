@@ -350,6 +350,33 @@ export default function AdminDashboardPage() {
     };
   }, [fetchAllData]);
 
+  useEffect(() => {
+    if (activeTab !== "ml" || !accessToken) return;
+
+    let cancelled = false;
+    const refreshModelMetrics = async () => {
+      try {
+        const res = await fetch("/api/predictions/admin/model-metrics", {
+          headers: { Authorization: `Bearer ${accessToken}` },
+          cache: "no-store",
+        });
+        if (res.ok && !cancelled) {
+          const data = (await res.json()) as ApiModelMetrics;
+          setMetrics(data);
+        }
+      } catch {
+        // Keep the last known accuracy visible when a refresh temporarily fails.
+      }
+    };
+
+    void refreshModelMetrics();
+    const intervalId = window.setInterval(() => void refreshModelMetrics(), 30_000);
+    return () => {
+      cancelled = true;
+      window.clearInterval(intervalId);
+    };
+  }, [accessToken, activeTab]);
+
   const handleManualRefresh = async () => {
     setRefreshing(true);
     setBannerMsg(null);
@@ -515,6 +542,12 @@ export default function AdminDashboardPage() {
 
   const isAdminUser = user?.role === "ADMIN";
   const effectiveOrders: OrderRecord[] = orders.length > 0 ? orders : previewOrders;
+  const evaluatedPredictions = metrics?.sessions_with_prediction_and_outcome ?? 0;
+  const correctPredictions =
+    (metrics?.confusion_matrix?.true_positive ?? 0) +
+    (metrics?.confusion_matrix?.true_negative ?? 0);
+  const accuracyRingValue = Math.max(0, Math.min(1, metrics?.accuracy ?? 0));
+  const accuracyRingCircumference = 2 * Math.PI * 42;
 
   return (
     <div className="min-h-screen bg-white text-[#1D1D1D]">
@@ -722,7 +755,47 @@ export default function AdminDashboardPage() {
                   <span>Model Accuracy</span>
                   <BarChart3 className="w-4 h-4 text-black" />
                 </div>
-                <div className="text-3xl font-light tabular-nums">
+                <div className="flex items-center gap-3">
+                  <svg className="h-24 w-24 shrink-0" viewBox="0 0 100 100" role="img" aria-label={metrics?.accuracy != null ? `Model accuracy ${(metrics.accuracy * 100).toFixed(1)} percent` : "Model accuracy waiting for confirmed outcomes"}>
+                    <circle cx="50" cy="50" r="42" fill="none" stroke="#E4E9EE" strokeWidth="8" />
+                    {evaluatedPredictions > 0 && (
+                      <circle
+                        cx="50"
+                        cy="50"
+                        r="42"
+                        fill="none"
+                        stroke="#D58C85"
+                        strokeWidth="8"
+                        strokeDasharray={`${(1 - accuracyRingValue) * accuracyRingCircumference} ${accuracyRingCircumference}`}
+                        strokeDashoffset={`${-accuracyRingValue * accuracyRingCircumference}`}
+                        transform="rotate(-90 50 50)"
+                      />
+                    )}
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="42"
+                      fill="none"
+                      stroke="#187A68"
+                      strokeWidth="8"
+                      strokeLinecap="round"
+                      strokeDasharray={`${accuracyRingValue * accuracyRingCircumference} ${accuracyRingCircumference}`}
+                      transform="rotate(-90 50 50)"
+                    />
+                    <text x="50" y="54" textAnchor="middle" className="fill-[#1D1D1D] text-[15px] font-semibold">
+                      {metrics?.accuracy != null ? `${(metrics.accuracy * 100).toFixed(1)}%` : "—"}
+                    </text>
+                  </svg>
+                  <div className="min-w-0">
+                    <div className="text-[10px] uppercase tracking-[0.12em] text-[#767676]">Correct predictions</div>
+                    <div className="mt-1 text-xl tabular-nums">{evaluatedPredictions ? `${correctPredictions} / ${evaluatedPredictions}` : "—"}</div>
+                    {evaluatedPredictions > 0 && <div className="text-[10px] text-[#767676]">Incorrect: {evaluatedPredictions - correctPredictions}</div>}
+                    <p className="mt-1 text-[10px] leading-relaxed text-[#767676]">
+                      {evaluatedPredictions ? "Matching recorded outcomes." : "Waiting for recorded outcomes."}
+                    </p>
+                  </div>
+                </div>
+                <div className="sr-only">
                   {metrics?.accuracy != null ? `${(metrics.accuracy * 100).toFixed(1)}%` : "—"}
                 </div>
               </div>
