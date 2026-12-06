@@ -84,6 +84,44 @@ class ScentAdminSite(AdminSite):
             for row in stock_products
         ]
 
+        if show_sample_analytics:
+            sample_now = timezone.now()
+            top_visitors = [
+                {
+                    "email": "sample.customer01@example.com",
+                    "visit_count": 8,
+                    "purchase_count": 3,
+                    "no_purchase_count": 4,
+                    "last_visit": sample_now - timedelta(minutes=12),
+                    "is_sample": True,
+                },
+                {
+                    "email": "sample.customer02@example.com",
+                    "visit_count": 5,
+                    "purchase_count": 1,
+                    "no_purchase_count": 3,
+                    "last_visit": sample_now - timedelta(hours=5),
+                    "is_sample": True,
+                },
+            ]
+            recent_sessions = [
+                {"visitor_label": "sample.customer01@example.com", "started_at": sample_now - timedelta(minutes=12), "event_count": 7, "revenue": True, "is_sample": True},
+                {"visitor_label": "Guest · sample visit", "started_at": sample_now - timedelta(minutes=38), "event_count": 4, "revenue": False, "is_sample": True},
+                {"visitor_label": "sample.customer02@example.com", "started_at": sample_now - timedelta(hours=2), "event_count": 9, "revenue": None, "is_sample": True},
+                {"visitor_label": "Guest · sample visit", "started_at": sample_now - timedelta(hours=4), "event_count": 3, "revenue": False, "is_sample": True},
+                {"visitor_label": "sample.customer01@example.com", "started_at": sample_now - timedelta(days=1), "event_count": 11, "revenue": True, "is_sample": True},
+            ]
+        else:
+            top_visitors = list(
+                get_user_model().objects.filter(shopping_sessions__isnull=False).annotate(
+                    visit_count=Count("shopping_sessions"),
+                    purchase_count=Count("shopping_sessions", filter=Q(shopping_sessions__revenue=True)),
+                    no_purchase_count=Count("shopping_sessions", filter=Q(shopping_sessions__revenue=False)),
+                    last_visit=Max("shopping_sessions__started_at"),
+                ).order_by("-last_visit")[:20]
+            )
+            recent_sessions = list(sessions.select_related("user").annotate(event_count=Count("events"))[:20])
+
         extra_context = extra_context or {}
         extra_context.update({
             "dashboard_total_users": get_user_model().objects.count(),
@@ -101,12 +139,7 @@ class ScentAdminSite(AdminSite):
             "dashboard_session_grid": session_grid,
             "dashboard_outcome_chart": outcome_chart,
             "dashboard_stock_chart": stock_chart,
-            "dashboard_recent_sessions": sessions.select_related("user").annotate(event_count=Count("events"))[:20],
-            "dashboard_top_visitors": get_user_model().objects.filter(shopping_sessions__isnull=False).annotate(
-                visit_count=Count("shopping_sessions"),
-                purchase_count=Count("shopping_sessions", filter=Q(shopping_sessions__revenue=True)),
-                no_purchase_count=Count("shopping_sessions", filter=Q(shopping_sessions__revenue=False)),
-                last_visit=Max("shopping_sessions__started_at"),
-            ).order_by("-last_visit")[:20],
+            "dashboard_recent_sessions": recent_sessions,
+            "dashboard_top_visitors": top_visitors,
         })
         return super().index(request, extra_context=extra_context)
