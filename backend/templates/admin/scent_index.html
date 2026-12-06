@@ -274,6 +274,33 @@
     </div>
   </section>
 
+  <section class="scent-dashboard__chart" aria-labelledby="offer-experiment-title" style="margin: 0 0 16px;">
+    <div class="scent-dashboard__chart-header">
+      <h3 id="offer-experiment-title" class="scent-dashboard__chart-title">Coupon experiment</h3>
+      <span class="scent-dashboard__preview-tag">{% if offer_enabled %}ON · {{ offer_percent_off }}% OFF · {{ offer_control_share }}% CONTROL{% else %}OFF{% endif %}</span>
+    </div>
+    <p class="scent-dashboard__chart-caption">Visitors the model predicted would not buy are randomly split: most see a {{ offer_percent_off }}% coupon, {{ offer_control_share }}% see nothing. Comparing the two purchase rates shows whether the coupon actually helps.</p>
+    <div class="scent-dashboard__table-wrap">
+      <table>
+        <thead><tr><th>Group</th><th>Visitors</th><th>Finished visits</th><th>Purchases</th><th>Purchase rate</th><th>Coupons used</th></tr></thead>
+        <tbody>
+          {% for arm in offer_arms %}
+            <tr>
+              <td>{{ arm.label }}</td><td>{{ arm.visitors }}</td><td>{{ arm.finished }}</td><td>{{ arm.purchases }}</td>
+              <td>{% if arm.rate is not None %}{{ arm.rate }}%{% else %}—{% endif %}</td>
+              <td>{% if arm.redeemed is not None %}{{ arm.redeemed }}{% else %}—{% endif %}</td>
+            </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <ul class="scent-model__notes">
+      <li>Effect of the coupon: <strong>{% if offer_uplift is not None %}{% if offer_uplift >= 0 %}+{% endif %}{{ offer_uplift }} percentage points{% else %}not enough finished visits yet{% endif %}</strong></li>
+      <li>Predicted buyers (never offered a coupon): {{ offer_not_targeted }}</li>
+      {% if offer_small_sample %}<li class="scent-model__warn">Fewer than 100 finished visits in a group — differences this small can be chance. Wait before drawing conclusions.</li>{% endif %}
+    </ul>
+  </section>
+
   <div class="scent-dashboard__charts" aria-label="Store charts">
     <section class="scent-dashboard__chart scent-dashboard__chart--wide" aria-labelledby="session-chart-title">
       <div class="scent-dashboard__chart-header">

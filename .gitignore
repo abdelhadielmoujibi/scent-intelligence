@@ -16,3 +16,4 @@ Manim/videos/
 .idea/
 .vscode/
 .\model\dataSet
+test/results/

@@ -275,7 +275,11 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
               const existingRaw = sessionStorage.getItem(SESSION_KEY);
               if (existingRaw) {
                 const parsed = JSON.parse(existingRaw) as TrackingSessionState;
-                const ownerMatches = String(parsed.ownerUserId ?? "") === String(user?.id ?? "");
+                // A guest visit continues after the guest signs in or signs up, so the
+                // browsing that led to a purchase keeps its purchase outcome. Another
+                // account's visit is never resumed.
+                const wasGuestVisit = parsed.ownerUserId == null || parsed.ownerUserId === "";
+                const ownerMatches = wasGuestVisit || String(parsed.ownerUserId) === String(user?.id ?? "");
                 if (parsed?.session_token && parsed.analyticsConsent === true && parsed.backendConnected && ownerMatches) {
                   return parsed;
                 }
@@ -392,7 +396,9 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
     const identityChanged = authIdentityInitializedRef.current && String(prevUserId ?? "") !== String(currentUserId ?? "");
     authIdentityInitializedRef.current = true;
     lastAuthUserIdRef.current = currentUserId;
-    const forceReset = identityChanged;
+    // Start a new visit only when a signed-in account signs out or switches;
+    // a guest signing in keeps the current visit.
+    const forceReset = identityChanged && prevUserId != null;
 
     void createOrResumeSession(forceReset).then((next) => {
       if (!active || !next) return;

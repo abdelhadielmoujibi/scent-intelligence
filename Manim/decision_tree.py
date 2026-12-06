@@ -120,14 +120,14 @@ class IntroArbre(Scene):
         self.play(Write(objectif))
 
         entrees = Text(
-            "x = 11 caractéristiques de la session :",
+            "x = 9 caractéristiques de la session :",
             font_size=26,
             color=TEXTE,
         ).next_to(objectif, DOWN, buff=0.5)
         noms = [
             "Administrative", "Administrative_Duration", "Informational",
             "Informational_Duration", "ProductRelated", "ProductRelated_Duration",
-            "BounceRates", "ExitRates", "Month", "VisitorType", "Weekend",
+            "Month", "VisitorType", "Weekend",
         ]
         etiquettes = VGroup(
             *[Text(n, font_size=18, color=ACCENT) for n in noms]
@@ -236,8 +236,8 @@ class Entropie(Scene):
 # Valeurs réelles du nœud racine de tracker_compatible_model.pkl
 # (n = sessions d'entraînement, p = proportion d'achats dans le nœud).
 RACINE_N, RACINE_P = 16676, 0.5000
-GAUCHE_N, GAUCHE_P = 13095, 0.5993
-DROITE_N, DROITE_P = 3581, 0.1368
+GAUCHE_N, GAUCHE_P = 5978, 0.283707
+DROITE_N, DROITE_P = 10698, 0.620864
 
 
 class GainInformation(Scene):
@@ -252,7 +252,7 @@ class GainInformation(Scene):
         ], couleur=ACCENT).shift(UP * 1.6)
         self.play(FadeIn(racine, shift=DOWN * 0.2))
 
-        question = MathTex(r"\text{ExitRates} \le 0{,}040\;?", font_size=34, color=ACCENT).next_to(racine, DOWN, buff=0.25)
+        question = MathTex(r"\text{Administrative\_Duration} \le 0{,}029\;?", font_size=34, color=ACCENT).next_to(racine, DOWN, buff=0.25)
         self.play(Write(question))
 
         gauche = noeud([
@@ -300,7 +300,7 @@ class GainInformation(Scene):
         self.play(FadeOut(f2, shift=DOWN * 0.2), Write(f3))
         self.play(Create(SurroundingRectangle(f3, color=ACCENT, buff=0.15)))
         conclusion = Text(
-            "Ce split a le plus grand gain parmi les 11 caractéristiques et tous les seuils.",
+            "Ce split a le plus grand gain parmi les 9 caractéristiques et tous les seuils.",
             font_size=22,
             color=GRIS,
         ).to_edge(DOWN, buff=0.2)
@@ -311,9 +311,10 @@ class GainInformation(Scene):
 # --------------------------------------------------------------------------
 # Scène 4 — Comment le seuil est choisi (recherche exhaustive)
 # --------------------------------------------------------------------------
-# Petit jeu d'exemple : ExitRates de 12 sessions (déjà triées) et leur résultat.
-EXEMPLE_X = [0.005, 0.010, 0.014, 0.020, 0.026, 0.031, 0.045, 0.060, 0.072, 0.090, 0.120, 0.150]
-EXEMPLE_Y = [1, 1, 0, 1, 1, 1, 0, 1, 0, 0, 0, 0]
+# Petit jeu d'exemple : temps passé sur les fiches produits (secondes) de
+# 12 sessions (déjà triées) et leur résultat.
+EXEMPLE_X = [15, 40, 60, 90, 130, 180, 240, 320, 410, 520, 650, 800]
+EXEMPLE_Y = [0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 1, 1]
 EXEMPLE_MIN_FEUILLE = 2  # 5 dans le vrai modèle ; 2 ici car l'exemple est petit
 
 
@@ -338,16 +339,16 @@ class SeuilOptimal(Scene):
         self.play(Write(regle))
 
         axe = Axes(
-            x_range=[0, 0.16, 0.04],
+            x_range=[0, 850, 200],
             y_range=[0, 0.6, 0.2],
             x_length=10,
             y_length=3.2,
             tips=False,
             axis_config={"color": GRIS, "font_size": 20},
-            x_axis_config={"include_numbers": True, "decimal_number_config": {"num_decimal_places": 2}},
+            x_axis_config={"include_numbers": True, "decimal_number_config": {"num_decimal_places": 0}},
             y_axis_config={"include_numbers": True, "decimal_number_config": {"num_decimal_places": 1}},
-        ).shift(DOWN * 1.2)
-        lab_x = Text("ExitRates", font_size=20, color=GRIS).next_to(axe.x_axis, DOWN, buff=0.45)
+        ).shift(DOWN * 0.8)
+        lab_x = Text("ProductRelated_Duration (s)", font_size=20, color=GRIS).next_to(axe.x_axis, DOWN, buff=0.3)
         lab_y = Text("gain", font_size=20, color=GRIS).next_to(axe.y_axis, UP, buff=0.1)
         self.play(Create(axe), FadeIn(lab_x, lab_y))
 
@@ -375,7 +376,7 @@ class SeuilOptimal(Scene):
         self.play(curseur.animate.become(DashedLine(axe.c2p(s_best, 0), axe.c2p(s_best, 0.58), color=ACCENT)))
         self.play(Indicate(barres[meilleur_k - EXEMPLE_MIN_FEUILLE], color=ACCENT, scale_factor=1.3))
         resultat = MathTex(
-            rf"s^* = \arg\max_k \text{{Gain}}(s_k) = {s_best:.3f}"
+            rf"s^* = \arg\max_k \text{{Gain}}(s_k) = {s_best:.0f}\,\text{{s}}"
             rf"\qquad \text{{Gain}} = {meilleur_gain:.3f}",
             font_size=32,
             color=ACCENT,
@@ -393,10 +394,11 @@ class PredictionFeuille(Scene):
         t = titre("De la feuille à la prédiction")
         self.play(Write(t))
 
-        # Chemin réel des deux premiers niveaux du modèle déployé.
-        n0 = noeud([MathTex(r"\text{ExitRates} \le 0{,}040", font_size=28)], couleur=ACCENT, largeur=3.4, hauteur=0.8).shift(UP * 1.9 + LEFT * 3)
-        n1 = noeud([MathTex(r"\text{Month} \le 10{,}5", font_size=28)], couleur=ACCENT, largeur=3.4, hauteur=0.8).shift(UP * 0.4 + LEFT * 4.5)
-        n2 = noeud([MathTex(r"\text{ProductRelated\_Duration} \le 291", font_size=26)], couleur=ACCENT, largeur=4.6, hauteur=0.8).shift(DOWN * 1.1 + LEFT * 3.6)
+        # Chemin réel des trois premiers niveaux du modèle déployé : du temps
+        # passé sur les pages compte, au moins une page compte, novembre/décembre.
+        n0 = noeud([MathTex(r"\text{Administrative\_Duration} \le 0{,}029", font_size=26)], couleur=ACCENT, largeur=4.6, hauteur=0.8).shift(UP * 1.9 + LEFT * 3)
+        n1 = noeud([MathTex(r"\text{Administrative} \le 0{,}5", font_size=28)], couleur=ACCENT, largeur=3.6, hauteur=0.8).shift(UP * 0.4 + LEFT * 4.5)
+        n2 = noeud([MathTex(r"\text{Month} \le 10{,}5", font_size=28)], couleur=ACCENT, largeur=3.4, hauteur=0.8).shift(DOWN * 1.1 + LEFT * 3.6)
         feuille = noeud([
             Text("Feuille", font_size=20, color=GRIS),
             MathTex(r"n = n_1 + n_0", font_size=28),
@@ -404,12 +406,12 @@ class PredictionFeuille(Scene):
         f1 = Arrow(n0.get_bottom(), n1.get_top(), buff=0.08, color=GRIS)
         f2 = Arrow(n1.get_bottom(), n2.get_top(), buff=0.08, color=GRIS)
         f3 = Arrow(n2.get_bottom(), feuille.get_top(), buff=0.08, color=GRIS)
-        oui = VGroup(*[Text("oui", font_size=18, color=GRIS).next_to(f, LEFT, buff=0.08) for f in (f1, f2, f3)])
+        reponses = VGroup(*[Text("non", font_size=18, color=GRIS).next_to(f, LEFT, buff=0.08) for f in (f1, f2, f3)])
 
         self.play(FadeIn(n0))
         for a, b in ((f1, n1), (f2, n2), (f3, feuille)):
             self.play(Create(a), FadeIn(b), run_time=0.7)
-        self.play(FadeIn(oui))
+        self.play(FadeIn(reponses))
 
         droite = RIGHT * 2.6
         proba = MathTex(
@@ -435,7 +437,7 @@ class PredictionFeuille(Scene):
         self.play(FadeIn(regles, lag_ratio=0.3, run_time=2))
 
         bilan = Text(
-            "Arbre final : 153 feuilles · test (2 466 sessions) : exactitude 65,3 %, rappel 66,8 %",
+            "Arbre final : 132 feuilles · test (2 466 sessions) : exactitude 69,5 %, rappel 54,2 %",
             font_size=20,
             color=GRIS,
         ).to_edge(DOWN, buff=0.2)

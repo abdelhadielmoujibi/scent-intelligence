@@ -586,7 +586,7 @@ export default function AdminDashboardPage() {
               ADMINISTRATION &amp; ML CONSOLE
             </h1>
             <p className="text-xs text-[#666666] max-w-2xl leading-relaxed">
-              Manage fragrance catalog inventory, advance order fulfillment statuses, inspect the 11 model input features for each session, and monitor purchase prediction metrics.
+              Manage fragrance catalog inventory, advance order fulfillment statuses, inspect the 9 model input features for each session, and monitor purchase prediction metrics.
             </p>
           </div>
 

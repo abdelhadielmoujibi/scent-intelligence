@@ -5,6 +5,8 @@ import { AuthProvider } from "@/context/AuthContext";
 import { TrackingProvider } from "@/context/TrackingContext";
 import { CartProvider } from "@/context/CartContext";
 import { TrackingConsentControl } from "@/components/TrackingConsentControl";
+import { OfferProvider } from "@/context/OfferContext";
+import { CouponOfferModal } from "@/components/CouponOfferModal";
 
 const jost = Jost({
   variable: "--font-jost",
@@ -38,10 +40,13 @@ export default function RootLayout({
       <body className="min-h-full bg-white text-[#1D1D1D] font-[family-name:var(--font-jost)] selection:bg-black selection:text-white">
         <AuthProvider>
           <TrackingProvider>
-            <CartProvider>
-              {children}
-              <TrackingConsentControl />
-            </CartProvider>
+            <OfferProvider>
+              <CartProvider>
+                {children}
+                <TrackingConsentControl />
+                <CouponOfferModal />
+              </CartProvider>
+            </OfferProvider>
           </TrackingProvider>
         </AuthProvider>
       </body>

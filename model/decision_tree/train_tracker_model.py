@@ -3,6 +3,12 @@
 The training implementation is deliberately self-contained and mirrors the
 from-scratch CART code in decision_tree.ipynb. It trains on the balanced UCI
 training file, while metrics are reported on the untouched original holdout.
+
+store-session-v2 drops BounceRates and ExitRates. Those rates depend on how
+many pages a visit has: the UCI site averages ~30 product pages per visit,
+this store far fewer, so store values fall outside the trained range (store
+ExitRates ~0.09 vs UCI 0.02-0.03, while v1's first split was ExitRates <= 0.040).
+Without them the model also needs no completed-session history (no cold start).
 """
 
 import pickle
@@ -26,8 +32,6 @@ MODEL_FEATURE_ORDER = [
     "Informational_Duration",
     "ProductRelated",
     "ProductRelated_Duration",
-    "BounceRates",
-    "ExitRates",
     "Month",
     "VisitorType",
     "Weekend",
@@ -246,8 +250,8 @@ def main():
 
     artifact = {
         "model_type": "decision_tree_cart_from_scratch",
-        "model_version": "cart-store-session-entropy-d8-v1",
-        "feature_contract_version": "store-session-v1",
+        "model_version": "cart-store-session-v2-entropy-d8",
+        "feature_contract_version": "store-session-v2",
         "criterion": criterion,
         "max_depth": max_depth,
         "min_samples_leaf": min_samples_leaf,
@@ -263,8 +267,8 @@ def main():
         "evaluation_data": str(SOURCE_DATA_PATH),
         "training_rows": int(len(y_train)),
         "excluded_features": [
-            "PageValues", "SpecialDay", "OperatingSystems", "Browser",
-            "Region", "TrafficType",
+            "BounceRates", "ExitRates", "PageValues", "SpecialDay",
+            "OperatingSystems", "Browser", "Region", "TrafficType",
         ],
     }
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)

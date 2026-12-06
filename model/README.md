@@ -36,7 +36,7 @@ Notebook: [`decision_tree/decision_tree.ipynb`](decision_tree/decision_tree.ipyn
 
 The tree is implemented from scratch with vectorized NumPy split search. It supports Gini impurity and entropy, then selects a depth using the notebook's train/test split. It uses converted numeric values without standardization; monotonic feature scaling would not change the split order. The notebook artifact is `cart-entropy-d8-v1`.
 
-The backend uses [`decision_tree/tracker_compatible_model.pkl`](decision_tree/tracker_compatible_model.pkl), trained by [`decision_tree/train_tracker_model.py`](decision_tree/train_tracker_model.py). This artifact uses the exact 11-feature `store-session-v1` contract and evaluates on the original untouched holdout.
+The backend uses [`decision_tree/tracker_compatible_model.pkl`](decision_tree/tracker_compatible_model.pkl), trained by [`decision_tree/train_tracker_model.py`](decision_tree/train_tracker_model.py). This artifact uses the exact 9-feature `store-session-v2` contract (no `BounceRates` or `ExitRates`) and evaluates on the original untouched holdout. Those two rates were removed because their values depend on pages per visit, which is far lower in the store than on the UCI site; see `docs/model-contract-review.md`.
 
 Saved artifact metrics:
 
@@ -46,9 +46,10 @@ Saved artifact metrics:
 
 Backend artifact metrics on the untouched holdout:
 
-| Accuracy | Precision | Recall | F1 |
-| ---: | ---: | ---: | ---: |
-| 65.33% | 25.94% | 66.75% | 37.36% |
+| Artifact | Accuracy | Precision | Recall | F1 |
+| --- | ---: | ---: | ---: | ---: |
+| v2, 9 inputs (active) | 69.55% | 26.44% | 54.19% | 35.54% |
+| v1, 11 inputs (previous) | 65.33% | 25.94% | 66.75% | 37.36% |
 
 The tree is easy to inspect and explain. Deep trees can overfit, so `max_depth` and `min_samples_leaf` should be selected with validation data.
 
@@ -110,7 +111,8 @@ Summary of the saved artifacts:
 | Model artifact | Evaluation scope | Accuracy | Precision | Recall | F1 | Deployment status |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
 | Decision tree `cart-entropy-d8-v1` | Balanced-file split | 90.14% | 91.00% | 89.09% | 90.03% | Notebook baseline |
-| Tracker tree `cart-store-session-entropy-d8-v1` | Original untouched holdout | 65.33% | 25.94% | 66.75% | 37.36% | Active backend artifact |
+| Tracker tree `cart-store-session-v2-entropy-d8` | Original untouched holdout | 69.55% | 26.44% | 54.19% | 35.54% | Active backend artifact |
+| Tracker tree `cart-store-session-entropy-d8-v1` | Original untouched holdout | 65.33% | 25.94% | 66.75% | 37.36% | Previous (11 inputs) |
 | KNN `knn-balanced-v1` | Balanced-file split | 84.53% | 81.03% | 90.17% | 85.36% | Baseline |
 | Logistic `logistic-poly2-v1` | Balanced-file split | 86.06% | 86.92% | 84.89% | 85.90% | Baseline |
 | Linear SVC `svc-linear-balanced-c1-v1` | Original untouched holdout | 62.57% | 23.51% | 62.83% | 34.21% | Benchmark |

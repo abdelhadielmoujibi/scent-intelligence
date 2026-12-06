@@ -8,7 +8,7 @@ from django.conf import settings
 
 
 MODEL_TYPE = "decision_tree_cart_from_scratch"
-FEATURE_CONTRACT_VERSION = "store-session-v1"
+FEATURE_CONTRACT_VERSION = "store-session-v2"
 
 
 @lru_cache(maxsize=1)
@@ -55,10 +55,11 @@ def model_status():
             "training_metrics": artifact.get("metrics", {}),
             "decision_threshold": artifact.get("decision_threshold", 0.5),
             "input_contract_notes": [
-                "Store-session-v1 uses only features collected or derived by the storefront.",
-                "The decision tree uses the ordered 11-feature contract and does not require feature scaling.",
+                "Store-session-v2 uses only features collected by the storefront for the current visit.",
+                "The decision tree uses the ordered 9-feature contract and does not require feature scaling.",
+                "BounceRates and ExitRates are excluded: they depend on pages per visit, which differs strongly between the UCI site and this store.",
                 "Active-session estimates use partial telemetry; the model was evaluated on completed UCI sessions, so active-session performance is not yet validated.",
-                "Predictions require page views, durations, and the configured minimum history for bounce/exit rates; the API returns a waiting state until ready.",
+                "Predictions require page views and durations; no store history is needed.",
             ],
         }
     except (OSError, ValueError, pickle.PickleError) as exc:

@@ -13,9 +13,9 @@ Ce dossier utilise la bibliothèque [Manim Community](https://www.manim.communit
 
 | Scène | Contenu |
 | --- | --- |
-| `IntroArbre` | La tâche : prédire `y ∈ {0, 1}` à partir des 11 caractéristiques de session |
+| `IntroArbre` | La tâche : prédire `y ∈ {0, 1}` à partir des 9 caractéristiques de session |
 | `Entropie` | `H(p) = -p log₂ p - (1-p) log₂(1-p)`, courbe animée ; comparaison avec Gini `2p(1-p)` |
-| `GainInformation` | Premier split réellement appris (`ExitRates ≤ 0,040`) : impureté pondérée et gain = 0,1136 |
+| `GainInformation` | Premier split réellement appris (`Administrative_Duration ≤ 0,029`) : impureté pondérée et gain = 0,0773 |
 | `SeuilOptimal` | Seuils candidats `(x₍ₖ₎ + x₍ₖ₊₁₎)/2`, taille minimale des feuilles, choix de l'argmax du gain |
 | `PredictionFeuille` | `p̂ = n₁/n` dans la feuille, seuil 0,5, règles d'arrêt (profondeur 8, n < 10, nœud pur, gain ≤ 10⁻⁷) |
 | `ArbreDecisionComplet` | Toutes les scènes à la suite |

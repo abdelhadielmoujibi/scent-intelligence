@@ -154,6 +154,7 @@ class ScentAdminSite(AdminSite):
 
         extra_context = extra_context or {}
         extra_context.update(self._model_accuracy_context())
+        extra_context.update(self._offer_experiment_context())
         extra_context.update({
             "dashboard_total_users": display_count(get_user_model().objects.count()),
             "dashboard_active_products": display_count(Product.objects.filter(is_active=True).count()),
@@ -186,6 +187,27 @@ class ScentAdminSite(AdminSite):
             "dashboard_top_visitors": top_visitors,
         })
         return super().index(request, extra_context=extra_context)
+
+    @staticmethod
+    def _offer_experiment_context():
+        """Coupon experiment: purchase rate with vs. without a coupon.
+
+        Only visitors the model predicted would NOT buy are compared; they were
+        randomly split between a coupon (treatment) and no coupon (control).
+        Rates use finished sessions with a known outcome only.
+        """
+        from apps.offers.services import experiment_summary
+
+        summary = experiment_summary()
+        return {
+            "offer_enabled": summary["enabled"],
+            "offer_percent_off": summary["percent_off"],
+            "offer_control_share": summary["control_share_percent"],
+            "offer_arms": summary["arms"],
+            "offer_uplift": summary["uplift_points"],
+            "offer_not_targeted": summary["not_targeted"],
+            "offer_small_sample": summary["small_sample"],
+        }
 
     @staticmethod
     def _model_accuracy_context():

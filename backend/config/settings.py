@@ -15,9 +15,17 @@ SPECIAL_DAY_WINDOW_DAYS = env.int("SPECIAL_DAY_WINDOW_DAYS", default=10)
 TRACKING_SESSION_TIMEOUT_MINUTES = env.int("TRACKING_SESSION_TIMEOUT_MINUTES", default=30)
 TRACKING_MIN_BOUNCE_RATE_SESSIONS = env.int("TRACKING_MIN_BOUNCE_RATE_SESSIONS", default=10)
 TRACKING_MIN_EXIT_RATE_PAGE_VIEWS = env.int("TRACKING_MIN_EXIT_RATE_PAGE_VIEWS", default=10)
-# Set this to the artifact trained for the store-session-v1 feature contract.
+# Model-driven coupon offers (apps.offers). Visitors predicted NOT to buy are
+# randomly split: OFFER_CONTROL_SHARE get no coupon (control group), the rest
+# get OFFER_PERCENT_OFF % off. Predicted buyers never get a coupon.
+OFFER_ENABLED = env.bool("OFFER_ENABLED", default=True)
+OFFER_PERCENT_OFF = env.int("OFFER_PERCENT_OFF", default=10)
+OFFER_CONTROL_SHARE = env.float("OFFER_CONTROL_SHARE", default=0.2)
+OFFER_MIN_PRODUCT_VIEWS = env.int("OFFER_MIN_PRODUCT_VIEWS", default=2)
+OFFER_VALID_HOURS = env.int("OFFER_VALID_HOURS", default=24)
+# Set this to the artifact trained for the store-session-v2 feature contract.
 ML_MODEL_PATH = env("ML_MODEL_PATH", default=str(BASE_DIR.parent / "model" / "decision_tree" / "tracker_compatible_model.pkl"))
-# Retained only as a diagnostic feature; it is excluded from store-session-v1 inference.
+# Retained only as a diagnostic feature; it is excluded from store-session-v2 inference.
 PAGE_VALUE_MAP = {
     "HOME": 0.2,
     "CATEGORY": 1.0,
@@ -33,7 +41,7 @@ INSTALLED_APPS = [
     "django.contrib.sessions", "django.contrib.messages", "django.contrib.staticfiles",
     "corsheaders", "rest_framework", "rest_framework_simplejwt", "drf_spectacular",
     "apps.accounts", "apps.catalog", "apps.cart", "apps.orders",
-    "apps.tracking", "apps.predictions",
+    "apps.tracking", "apps.predictions", "apps.offers",
 ]
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware", "corsheaders.middleware.CorsMiddleware",

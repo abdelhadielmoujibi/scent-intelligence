@@ -6,6 +6,7 @@ import Image from "next/image";
 import { X, Plus, Minus, Trash2, Search } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useTracking } from "@/context/TrackingContext";
+import { useOffer } from "@/context/OfferContext";
 import { ABIR_PRODUCTS, type AbirProduct } from "@/data/abirCatalog";
 import { toStorefrontProduct, type BackendProductRow } from "@/data/catalogAdapter";
 import { StudioFlaconSvg } from "@/components/AbirVisuals";
@@ -32,6 +33,7 @@ export function AbirOverlays() {
     subtotal,
   } = useCart();
   const { trackEvent } = useTracking();
+  const { offer } = useOffer();
 
   const [sampleChoice, setSampleChoice] = useState("ABIR N°1 · 2 ML");
   const [query, setQuery] = useState("");
@@ -414,6 +416,12 @@ export function AbirOverlays() {
                 <span className="text-[#666666]">Complimentary Shipping</span>
                 <span className="font-semibold">FREE</span>
               </div>
+              {offer && (
+                <div className="flex items-center justify-between border border-black bg-white px-3 py-2 text-[11px]">
+                  <span className="font-mono tracking-[0.12em]">{offer.code}</span>
+                  <span className="uppercase tracking-[0.14em]">{offer.percent_off}% off at checkout</span>
+                </div>
+              )}
               <div className="flex items-center justify-between text-sm uppercase tracking-[0.14em] font-semibold">
                 <span>Subtotal</span>
                 <span className="tabular-nums">${subtotal}</span>

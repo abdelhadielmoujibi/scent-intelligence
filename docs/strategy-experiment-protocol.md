@@ -2,7 +2,15 @@
 
 ## Current state
 
-Purchase-intent suggestions are visible only in the authenticated admin dashboard. They do not change prices, product visibility, checkout, or customer messaging. There is no active experiment and no uplift result to report.
+One customer-facing strategy is implemented: the **coupon experiment** (`backend/apps/offers`).
+
+- Eligible population: consented visits with at least `OFFER_MIN_PRODUCT_VIEWS` product/category views that the model, scoring the visit in progress, predicts will not purchase. Predicted buyers are excluded (`NOT_TARGETED`).
+- Randomization unit: the shopping session, assigned once and stored in `SessionOffer.arm`. `OFFER_CONTROL_SHARE` (default 20%) is the control group (no coupon); the rest see a single-use coupon of `OFFER_PERCENT_OFF`% (default 10%).
+- Primary outcome: purchase completion per finished session in each arm, shown in the Django admin "Coupon experiment" panel with the difference in percentage points.
+- Not yet set: sample-size target, minimum run time and analysis date (step 5 below). Decide these before reading the results; the dashboard warns while either arm has fewer than 100 finished visits.
+- Stop by setting `OFFER_ENABLED=False`. Prices and product visibility are never changed; the coupon is the only intervention.
+
+No uplift result exists yet.
 
 ## Before a customer-facing strategy can run
 

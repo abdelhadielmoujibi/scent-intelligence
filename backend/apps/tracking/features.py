@@ -40,8 +40,6 @@ MODEL_FEATURE_ORDER = (
     "Informational_Duration",
     "ProductRelated",
     "ProductRelated_Duration",
-    "BounceRates",
-    "ExitRates",
     "Month",
     "VisitorType",
     "Weekend",
@@ -191,10 +189,11 @@ def _historical_page_rates(session, as_of, page_types):
 
 
 def build_session_features(session, as_of=None):
-    """Build store-session-v1 model inputs and diagnostic values from events available by ``as_of``.
+    """Build store-session-v2 model inputs and diagnostic values from events available by ``as_of``.
 
-    BounceRates and ExitRates use earlier completed application sessions.
-    PageValues and other non-model values are retained for diagnostics only.
+    BounceRates and ExitRates (from earlier completed sessions), PageValues and
+    the other non-model values are kept for diagnostics only; they are not
+    model inputs in store-session-v2.
     Ground truth and prediction metadata remain separate.
     """
     as_of = as_of or timezone.now()
@@ -301,7 +300,7 @@ def build_session_features(session, as_of=None):
         if features[name] is None:
             unavailable[name] = "No value was collected for this session."
     return {
-        "feature_contract_version": "store-session-v1",
+        "feature_contract_version": "store-session-v2",
         "prediction_as_of": as_of,
         "feature_order": list(MODEL_FEATURE_ORDER),
         "features": features,

@@ -11,6 +11,10 @@ class Order(models.Model):
         CANCELLED = "CANCELLED", "Cancelled"
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    # total = subtotal - discount_amount (what the customer pays).
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    coupon_code = models.CharField(max_length=20, blank=True, default="")
     total = models.DecimalField(max_digits=12, decimal_places=2)
     shipping_name = models.CharField(max_length=200)
     shipping_phone = models.CharField(max_length=40, blank=True)

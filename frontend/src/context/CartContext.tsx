@@ -20,6 +20,9 @@ export interface OrderRecord {
   id: number | string;
   status: "PENDING" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED";
   total: string | number;
+  subtotal?: string | number | null;
+  discount_amount?: string | number;
+  coupon_code?: string;
   shipping_name: string;
   shipping_phone?: string;
   shipping_address: string;

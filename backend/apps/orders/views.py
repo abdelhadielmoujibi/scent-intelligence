@@ -11,6 +11,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 from apps.cart.models import Cart
 from apps.catalog.models import Product
+from apps.offers.services import CouponError, discount_for, find_redeemable, normalize_code
 from apps.tracking.models import SessionEvent, ShoppingSession
 from .models import Order, OrderItem
 from .serializers import CheckoutSerializer, OrderSerializer, OrderStatusSerializer
@@ -22,6 +23,9 @@ class CheckoutView(APIView):
         data = CheckoutSerializer(data=request.data); data.is_valid(raise_exception=True)
         values = dict(data.validated_data)
         session_token = values.pop("session_token", None)
+        if "coupon_code" in values:
+            # " abir-x " and "ABIR-X" are the same coupon, so the same checkout.
+            values["coupon_code"] = normalize_code(values["coupon_code"])
 
         idempotency_key = request.headers.get("Idempotency-Key", "").strip()
         if not idempotency_key or len(idempotency_key) > 64:
@@ -79,14 +83,29 @@ class CheckoutView(APIView):
             if not product or not product.is_active: return Response({"detail": "A cart product is no longer available."}, status=400)
             if item.quantity > product.stock: return Response({"detail": f"Insufficient stock for {product.name}.", "available": product.stock}, status=400)
             lines.append((product, item.quantity, product.price * item.quantity, item.custom_note))
-        total = sum((line[2] for line in lines), Decimal("0.00"))
+        subtotal = sum((line[2] for line in lines), Decimal("0.00"))
+        coupon_code = normalize_code(values.pop("coupon_code", ""))
+        offer, discount = None, Decimal("0.00")
+        if coupon_code:
+            try:
+                offer = find_redeemable(coupon_code, request.user, lock=True)
+            except CouponError as exc:
+                return Response({"detail": exc.detail, "code": exc.code}, status=status.HTTP_400_BAD_REQUEST)
+            discount = discount_for(subtotal, offer.percent_off)
         order = Order.objects.create(
             user=locked_user,
-            total=total,
+            subtotal=subtotal,
+            discount_amount=discount,
+            coupon_code=coupon_code if offer else "",
+            total=subtotal - discount,
             idempotency_key=idempotency_key,
             request_fingerprint=request_fingerprint,
             **values,
         )
+        if offer:
+            offer.redeemed_at = timezone.now()
+            offer.redeemed_order = order
+            offer.save(update_fields=["redeemed_at", "redeemed_order"])
         for product, quantity, subtotal, custom_note in lines:
             OrderItem.objects.create(order=order, product=product, product_name=product.name, product_brand=product.brand,
                                      custom_note=custom_note, unit_price=product.price, quantity=quantity, subtotal=subtotal)
