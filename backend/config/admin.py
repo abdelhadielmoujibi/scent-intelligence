@@ -208,6 +208,32 @@ class ScentAdminSite(AdminSite):
         def percent(part, whole):
             return round(part / whole * 100, 1) if whole else None
 
+        # Donut slices: the two kinds of correct answer, then the two mistakes,
+        # drawn with the same stroke-dasharray technique as the outcome donut.
+        circumference = round(2 * pi * 52, 2)
+        slices = [
+            ("tp", "Correct · predicted buy, bought", "correct-buy"),
+            ("tn", "Correct · predicted no buy, didn't buy", "correct-nobuy"),
+            ("fp", "Wrong · predicted buy, didn't buy", "wrong-buy"),
+            ("fn", "Wrong · missed a buyer", "wrong-missed"),
+        ]
+        visible = [s for s in slices if counts[s[0]] > 0]
+        gap = 2 if len(visible) > 1 else 0  # surface gap between adjacent slices
+        model_donut, offset = [], 0.0
+        for key, label, kind in slices:
+            count = counts[key]
+            arc = circumference * count / total if total else 0
+            model_donut.append({
+                "label": label,
+                "kind": kind,
+                "count": count,
+                "percent": percent(count, total) or 0,
+                "arc": round(max(arc - gap, 0), 2),
+                "offset": round(-offset, 2),
+                "visible": count > 0,
+            })
+            offset += arc
+
         benchmark = model.get("training_metrics") or {}
         benchmark_accuracy = benchmark.get("accuracy")
         test_purchase_rate = benchmark.get("test_purchase_rate")
@@ -223,6 +249,8 @@ class ScentAdminSite(AdminSite):
             "model_baseline_accuracy": percent(max(purchases, total - purchases), total),
             "model_purchases_caught": percent(counts["tp"], purchases),
             "model_counts": counts,
+            "model_donut": model_donut,
+            "model_donut_circumference": circumference,
             "model_pending_outcome": predicted.filter(revenue__isnull=True).count(),
             "model_small_sample": 0 < total < 30,
             "model_benchmark_accuracy": round(benchmark_accuracy * 100, 1) if benchmark_accuracy is not None else None,
