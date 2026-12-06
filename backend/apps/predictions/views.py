@@ -51,10 +51,19 @@ class SessionPredictionView(APIView):
             return Response({"detail": "Predictions are disabled after analytics consent is withdrawn."}, status=status.HTTP_403_FORBIDDEN)
         if not is_admin and session.user_id != request.user.id:
             return Response({"detail": "You can only request a prediction for your own session."}, status=status.HTTP_403_FORBIDDEN)
+        if session.revenue is not None:
+            return Response({
+                "detail": "This session's purchase outcome is already recorded; predictions are only available before the outcome is known.",
+                "code": "OUTCOME_ALREADY_RECORDED",
+                "session_id": session.pk,
+            }, status=status.HTTP_409_CONFLICT)
         try:
             features = build_session_features(session)
             readiness = prediction_readiness(
-                features["features"], features["unavailable_features"], session_ended=session.ended_at is not None
+                features["features"],
+                features["unavailable_features"],
+                session_ended=session.ended_at is not None,
+                outcome_recorded=session.revenue is not None,
             )
             if not readiness["ready"]:
                 code = readiness["state"]
