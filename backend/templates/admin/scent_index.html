@@ -3,61 +3,98 @@
 
 {% block content %}
 <style>
-  .scent-dashboard { margin: 0 0 28px; }
-  .scent-dashboard__heading { margin: 0 0 14px; color: var(--body-fg, #242038); font-size: 20px; }
-  .scent-dashboard__cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 22px; }
-  .scent-dashboard__card { padding: 16px; border: 1px solid var(--border-color, #dedbe8); border-radius: 10px; background: var(--darkened-bg, #fff); }
-  .scent-dashboard__label { display: block; color: var(--body-quiet-color, #716d7d); font-size: 12px; margin-bottom: 7px; }
-  .scent-dashboard__value { color: var(--body-fg, #242038); font-size: 24px; font-weight: 700; }
-  .scent-dashboard__actions { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 24px; }
-  .scent-dashboard__action { display: inline-block; padding: 9px 13px; border-radius: 7px; background: #5c3b96; color: #fff !important; font-weight: 600; text-decoration: none; }
-  .scent-dashboard__action:hover { background: #452b78; }
-  .scent-dashboard__section { margin: 22px 0; }
-  .scent-dashboard__charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; margin: 0 0 24px; }
-  .scent-dashboard__chart { min-width: 0; padding: 16px; border: 1px solid var(--border-color, #dedbe8); border-radius: 10px; background: var(--darkened-bg, #fff); }
-  .scent-dashboard__chart-title { margin: 0 0 4px; color: var(--body-fg, #242038); font-size: 16px; font-weight: 700; }
-  .scent-dashboard__chart-caption { margin: 0 0 14px; color: var(--body-quiet-color, #716d7d); font-size: 12px; }
+  #content-main { float: none; width: 100%; }
+  #content-related { display: none; }
+  .scent-dashboard { --dash-ink: #f4f0e8; --dash-muted: #aeb9b6; --dash-panel: #172321; --dash-line: rgba(221, 232, 221, .11); --dash-teal: #77c6ae; --dash-gold: #d7b779; margin: 0 0 36px; color: var(--dash-ink); }
+  .scent-dashboard__hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin: 4px 0 24px; padding: 24px 28px; border: 1px solid var(--dash-line); border-radius: 18px; background: radial-gradient(ellipse at 92% 0%, rgba(119, 198, 174, .17), transparent 35%), linear-gradient(125deg, #1b2a27, #171d1c 72%); }
+  .scent-dashboard__eyebrow { margin: 0 0 8px; color: var(--dash-teal); font-size: 10px; font-weight: 700; letter-spacing: .2em; text-transform: uppercase; }
+  .scent-dashboard__heading { margin: 0; color: var(--dash-ink); font-size: clamp(22px, 2vw, 30px); font-weight: 600; letter-spacing: -.03em; }
+  .scent-dashboard__intro { margin: 8px 0 0; color: var(--dash-muted); font-size: 13px; }
+  .scent-dashboard__status { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 9px 12px; border: 1px solid rgba(215, 183, 121, .32); border-radius: 999px; background: rgba(215, 183, 121, .08); color: #e4ca96; font-size: 10px; font-weight: 700; letter-spacing: .11em; text-transform: uppercase; }
+  .scent-dashboard__status-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--dash-gold); box-shadow: 0 0 12px rgba(215, 183, 121, .6); }
+  .scent-dashboard__cards { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 18px; }
+  .scent-dashboard__card { position: relative; min-height: 112px; overflow: hidden; padding: 17px 18px; border: 1px solid var(--dash-line); border-radius: 14px; background: linear-gradient(145deg, #202725, #191f1e); }
+  .scent-dashboard__card::before { position: absolute; inset: 0 auto 0 0; width: 3px; background: var(--card-accent, var(--dash-teal)); content: ""; }
+  .scent-dashboard__card::after { position: absolute; right: -24px; bottom: -42px; width: 95px; height: 95px; border: 1px solid color-mix(in srgb, var(--card-accent, var(--dash-teal)) 30%, transparent); border-radius: 50%; content: ""; }
+  .scent-dashboard__card--users { --card-accent: #b7a3eb; }
+  .scent-dashboard__card--products { --card-accent: #77c6ae; }
+  .scent-dashboard__card--stock { --card-accent: #d7b779; }
+  .scent-dashboard__card--low { --card-accent: #e27c6a; }
+  .scent-dashboard__card--visits { --card-accent: #72bce3; }
+  .scent-dashboard__card--identified { --card-accent: #8bc7c0; }
+  .scent-dashboard__card--guests { --card-accent: #a9a5df; }
+  .scent-dashboard__card--purchases { --card-accent: #77c6ae; }
+  .scent-dashboard__card--no-purchases { --card-accent: #d68d84; }
+  .scent-dashboard__card--pending { --card-accent: #d7b779; }
+  .scent-dashboard__label { display: block; max-width: 190px; margin-bottom: 12px; color: var(--dash-muted); font-size: 11px; line-height: 1.35; }
+  .scent-dashboard__value { color: var(--dash-ink); font-size: 29px; font-weight: 650; letter-spacing: -.04em; line-height: 1; }
+  .scent-dashboard__charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; margin: 0 0 24px; }
+  .scent-dashboard__chart { min-width: 0; padding: 20px; border: 1px solid var(--dash-line); border-radius: 16px; background: radial-gradient(ellipse at 100% 0%, rgba(119, 198, 174, .08), transparent 42%), linear-gradient(145deg, #1d2623, #171d1c); }
+  .scent-dashboard__chart--wide { grid-column: 1 / -1; }
+  .scent-dashboard__chart-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+  .scent-dashboard__chart-title { margin: 0; color: var(--dash-ink); font-size: 15px; font-weight: 650; }
+  .scent-dashboard__chart-caption { margin: 6px 0 18px; color: var(--dash-muted); font-size: 12px; }
+  .scent-dashboard__preview-tag { padding: 5px 8px; border: 1px solid rgba(215, 183, 121, .32); border-radius: 999px; color: #e4ca96; font-size: 9px; font-weight: 700; letter-spacing: .12em; }
   .scent-dashboard__chart-svg { display: block; width: 100%; height: auto; overflow: visible; }
-  .scent-dashboard__chart-grid { stroke: var(--border-color, #dedbe8); stroke-width: 1; }
-  .scent-dashboard__chart-axis { fill: var(--body-quiet-color, #716d7d); font-size: 11px; }
-  .scent-dashboard__chart-bar { fill: var(--primary, #5c3b96); opacity: .88; }
-  .scent-dashboard__chart-empty { display: grid; min-height: 150px; place-items: center; color: var(--body-quiet-color, #716d7d); font-size: 13px; text-align: center; }
-  .scent-dashboard__bar-list { display: grid; gap: 14px; }
-  .scent-dashboard__bar-label { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; color: var(--body-fg, #242038); font-size: 12px; }
+  .scent-dashboard__chart-grid { stroke: var(--dash-line); stroke-width: 1; }
+  .scent-dashboard__chart-axis { fill: var(--dash-muted); font-size: 11px; }
+  .scent-dashboard__chart-bar { fill: var(--dash-teal); opacity: .88; }
+  .scent-dashboard__chart-empty { display: grid; min-height: 150px; place-items: center; color: var(--dash-muted); font-size: 13px; text-align: center; }
+  .scent-dashboard__bar-list { display: grid; gap: 16px; }
+  .scent-dashboard__bar-label { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; color: var(--dash-ink); font-size: 12px; }
   .scent-dashboard__bar-label > span { min-width: 0; overflow-wrap: anywhere; }
-  .scent-dashboard__bar-track { height: 9px; overflow: hidden; border-radius: 999px; background: var(--border-color, #dedbe8); }
-  .scent-dashboard__bar-fill { height: 100%; border-radius: inherit; background: var(--primary, #5c3b96); }
-  .scent-dashboard__bar-fill--purchased { background: #32a879; }
-  .scent-dashboard__bar-fill--not-purchased { background: #8170c4; }
-  .scent-dashboard__bar-fill--pending { background: #d39a32; }
-  .scent-dashboard__bar-fill--low { background: #d05a5a; }
-  .scent-dashboard__table-wrap { overflow-x: auto; }
+  .scent-dashboard__bar-label strong { color: var(--dash-gold); font-variant-numeric: tabular-nums; }
+  .scent-dashboard__bar-track { height: 8px; overflow: hidden; border-radius: 999px; background: rgba(226, 237, 228, .1); }
+  .scent-dashboard__bar-fill { height: 100%; border-radius: inherit; background: linear-gradient(90deg, #5d9c89, #88d3b8); }
+  .scent-dashboard__bar-fill--purchased { background: linear-gradient(90deg, #398e74, #77c6ae); }
+  .scent-dashboard__bar-fill--not-purchased { background: linear-gradient(90deg, #6861a3, #a9a5df); }
+  .scent-dashboard__bar-fill--pending { background: linear-gradient(90deg, #a67b3e, #e4c985); }
+  .scent-dashboard__bar-fill--low { background: linear-gradient(90deg, #a84643, #e27c6a); }
+  .scent-dashboard__actions { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 28px; }
+  .scent-dashboard__action { display: inline-flex; align-items: center; padding: 10px 14px; border: 1px solid rgba(119, 198, 174, .24); border-radius: 9px; background: #20322e; color: #bce4d4 !important; font-size: 12px; font-weight: 650; text-decoration: none; transition: background .18s ease, transform .18s ease; }
+  .scent-dashboard__action:hover { transform: translateY(-1px); background: #29443d; }
+  .scent-dashboard__section { margin: 26px 0; }
+  .scent-dashboard__section .scent-dashboard__heading { margin-bottom: 12px; font-size: 17px; }
+  .scent-dashboard__table-wrap { overflow-x: auto; border: 1px solid var(--dash-line); border-radius: 12px; }
   .scent-dashboard table { width: 100%; border-collapse: collapse; }
-  .scent-dashboard th, .scent-dashboard td { padding: 9px 10px; border-bottom: 1px solid var(--border-color, #dedbe8); text-align: left; }
-  .scent-dashboard th { color: var(--body-quiet-color, #716d7d); font-size: 12px; }
-  .scent-dashboard__muted { color: var(--body-quiet-color, #716d7d); }
+  .scent-dashboard th, .scent-dashboard td { padding: 11px 13px; border-bottom: 1px solid var(--dash-line); text-align: left; }
+  .scent-dashboard th { background: rgba(226, 237, 228, .04); color: var(--dash-muted); font-size: 10px; letter-spacing: .1em; text-transform: uppercase; }
+  .scent-dashboard tr:last-child td { border-bottom: 0; }
+  .scent-dashboard__muted { color: var(--dash-muted); }
+  @media (max-width: 1100px) { .scent-dashboard__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 760px) { .scent-dashboard__charts { grid-template-columns: 1fr; } .scent-dashboard__chart--wide { grid-column: auto; } .scent-dashboard__hero { align-items: flex-start; flex-direction: column; } }
+  @media (max-width: 560px) { .scent-dashboard__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .scent-dashboard__card { min-height: 100px; padding: 14px; } .scent-dashboard__value { font-size: 25px; } .scent-dashboard__chart { padding: 16px; } }
 </style>
 
 <section class="scent-dashboard" aria-label="Store dashboard">
-  <h2 class="scent-dashboard__heading">Store at a glance</h2>
+  <header class="scent-dashboard__hero">
+    <div>
+      <p class="scent-dashboard__eyebrow">SCENT INTELLIGENCE · COMMERCE ANALYTICS</p>
+      <h2 class="scent-dashboard__heading">Store at a glance</h2>
+      <p class="scent-dashboard__intro">Inventory, customers, and shopping activity in one place.</p>
+    </div>
+    <div class="scent-dashboard__status"><span class="scent-dashboard__status-dot"></span>{% if dashboard_show_sample_analytics %}Sample chart preview{% else %}Live store data{% endif %}</div>
+  </header>
   <div class="scent-dashboard__cards">
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Users</span><span class="scent-dashboard__value">{{ dashboard_total_users }}</span></div>
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Active products</span><span class="scent-dashboard__value">{{ dashboard_active_products }}</span></div>
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Units in stock</span><span class="scent-dashboard__value">{{ dashboard_stock_units }}</span></div>
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Low stock products (5 or fewer)</span><span class="scent-dashboard__value">{{ dashboard_low_stock }}</span></div>
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Visitor sessions</span><span class="scent-dashboard__value">{{ dashboard_visits }}</span></div>
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Identified visitors</span><span class="scent-dashboard__value">{{ dashboard_identified_visitors }}</span></div>
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Guest sessions</span><span class="scent-dashboard__value">{{ dashboard_guest_visits }}</span></div>
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Purchased</span><span class="scent-dashboard__value">{{ dashboard_purchases }}</span></div>
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Did not purchase</span><span class="scent-dashboard__value">{{ dashboard_no_purchases }}</span></div>
-    <div class="scent-dashboard__card"><span class="scent-dashboard__label">Outcome pending</span><span class="scent-dashboard__value">{{ dashboard_pending_outcomes }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--users"><span class="scent-dashboard__label">Customers and admins</span><span class="scent-dashboard__value">{{ dashboard_total_users }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--products"><span class="scent-dashboard__label">Active products</span><span class="scent-dashboard__value">{{ dashboard_active_products }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--stock"><span class="scent-dashboard__label">Units in stock</span><span class="scent-dashboard__value">{{ dashboard_stock_units }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--low"><span class="scent-dashboard__label">Low stock · 5 or fewer</span><span class="scent-dashboard__value">{{ dashboard_low_stock }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--visits"><span class="scent-dashboard__label">Visitor sessions</span><span class="scent-dashboard__value">{{ dashboard_visits }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--identified"><span class="scent-dashboard__label">Identified visitors</span><span class="scent-dashboard__value">{{ dashboard_identified_visitors }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--guests"><span class="scent-dashboard__label">Guest sessions</span><span class="scent-dashboard__value">{{ dashboard_guest_visits }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--purchases"><span class="scent-dashboard__label">Purchased</span><span class="scent-dashboard__value">{{ dashboard_purchases }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--no-purchases"><span class="scent-dashboard__label">Did not purchase</span><span class="scent-dashboard__value">{{ dashboard_no_purchases }}</span></div>
+    <div class="scent-dashboard__card scent-dashboard__card--pending"><span class="scent-dashboard__label">Outcome pending</span><span class="scent-dashboard__value">{{ dashboard_pending_outcomes }}</span></div>
   </div>
 
   <div class="scent-dashboard__charts" aria-label="Store charts">
-    <section class="scent-dashboard__chart" aria-labelledby="session-chart-title">
-      <h3 id="session-chart-title" class="scent-dashboard__chart-title">Visitor sessions</h3>
-      <p class="scent-dashboard__chart-caption">Daily sessions over the last 14 days</p>
-      {% if dashboard_visits %}
+    <section class="scent-dashboard__chart scent-dashboard__chart--wide" aria-labelledby="session-chart-title">
+      <div class="scent-dashboard__chart-header">
+        <h3 id="session-chart-title" class="scent-dashboard__chart-title">Visitor sessions</h3>
+        {% if dashboard_show_sample_analytics %}<span class="scent-dashboard__preview-tag">SAMPLE</span>{% endif %}
+      </div>
+      <p class="scent-dashboard__chart-caption">{% if dashboard_show_sample_analytics %}Illustrative daily visits · preview only, not stored in your database{% else %}Daily sessions over the last 14 days{% endif %}</p>
         <svg class="scent-dashboard__chart-svg" viewBox="0 0 760 220" role="img" aria-label="Daily visitor sessions over the last 14 days">
           <title>Visitor sessions by day</title>
           {% for tick in dashboard_session_grid %}
@@ -71,15 +108,14 @@
             <text class="scent-dashboard__chart-axis" x="{{ point.x|add:14 }}" y="204" text-anchor="middle">{{ point.day|date:"j" }}</text>
           {% endfor %}
         </svg>
-      {% else %}
-        <div class="scent-dashboard__chart-empty">No visitor sessions yet. Daily activity will appear here.</div>
-      {% endif %}
     </section>
 
     <section class="scent-dashboard__chart" aria-labelledby="outcome-chart-title">
-      <h3 id="outcome-chart-title" class="scent-dashboard__chart-title">Visit outcomes</h3>
-      <p class="scent-dashboard__chart-caption">Purchase status across tracked sessions</p>
-      {% if dashboard_visits %}
+      <div class="scent-dashboard__chart-header">
+        <h3 id="outcome-chart-title" class="scent-dashboard__chart-title">Visit outcomes</h3>
+        {% if dashboard_show_sample_analytics %}<span class="scent-dashboard__preview-tag">SAMPLE</span>{% endif %}
+      </div>
+      <p class="scent-dashboard__chart-caption">{% if dashboard_show_sample_analytics %}Example purchase status · preview only{% else %}Purchase status across tracked sessions{% endif %}</p>
         <div class="scent-dashboard__bar-list">
           {% for row in dashboard_outcome_chart %}
             <div>
@@ -90,13 +126,10 @@
             </div>
           {% endfor %}
         </div>
-      {% else %}
-        <div class="scent-dashboard__chart-empty">Outcomes will appear after visitor sessions are recorded.</div>
-      {% endif %}
     </section>
 
     <section class="scent-dashboard__chart" aria-labelledby="stock-chart-title">
-      <h3 id="stock-chart-title" class="scent-dashboard__chart-title">Stock by product</h3>
+      <div class="scent-dashboard__chart-header"><h3 id="stock-chart-title" class="scent-dashboard__chart-title">Stock by product</h3><span class="scent-dashboard__preview-tag">LIVE</span></div>
       <p class="scent-dashboard__chart-caption">Top active products by units in stock · red means 5 or fewer</p>
       {% if dashboard_stock_chart %}
         <div class="scent-dashboard__bar-list">

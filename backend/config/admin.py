@@ -33,6 +33,12 @@ class ScentAdminSite(AdminSite):
             .annotate(total=Count("id"))
         }
         daily_values = [visits_by_day.get(first_day + timedelta(days=offset), 0) for offset in range(14)]
+        dashboard_visits = sessions.count()
+        show_sample_analytics = dashboard_visits == 0
+        if show_sample_analytics:
+            # Preview-only values make the visualizations legible on a new store.
+            # They are never saved to the database or included in the KPI totals.
+            daily_values = [5, 9, 7, 12, 10, 17, 14, 21, 18, 25, 22, 29, 27, 34]
         daily_scale = max(max(daily_values, default=0), 1)
         session_chart = []
         for offset, value in enumerate(daily_values):
@@ -57,6 +63,12 @@ class ScentAdminSite(AdminSite):
             ("Did not purchase", sessions.filter(revenue=False).count(), "not-purchased"),
             ("Outcome pending", sessions.filter(revenue__isnull=True).count(), "pending"),
         ]
+        if show_sample_analytics:
+            outcome_counts = [
+                ("Purchased", 18, "purchased"),
+                ("Did not purchase", 72, "not-purchased"),
+                ("Outcome pending", 10, "pending"),
+            ]
         outcome_scale = max(max((count for _, count, _ in outcome_counts), default=0), 1)
         outcome_chart = [
             {"label": label, "count": count, "kind": kind, "percent": round(count / outcome_scale * 100)}
@@ -79,6 +91,7 @@ class ScentAdminSite(AdminSite):
             "dashboard_stock_units": Product.objects.filter(is_active=True).aggregate(total=Sum("stock"))["total"] or 0,
             "dashboard_low_stock": Product.objects.filter(is_active=True, stock__lte=5).count(),
             "dashboard_visits": sessions.count(),
+            "dashboard_show_sample_analytics": show_sample_analytics,
             "dashboard_identified_visitors": sessions.filter(user__isnull=False).values("user_id").distinct().count(),
             "dashboard_guest_visits": sessions.filter(user__isnull=True).count(),
             "dashboard_purchases": sessions.filter(revenue=True).count(),
