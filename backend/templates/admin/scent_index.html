@@ -41,6 +41,21 @@
   .scent-dashboard__chart-axis { fill: var(--dash-muted); font-size: 11px; }
   .scent-dashboard__chart-bar { fill: var(--dash-teal); opacity: .88; }
   .scent-dashboard__chart-empty { display: grid; min-height: 150px; place-items: center; color: var(--dash-muted); font-size: 13px; text-align: center; }
+  .scent-dashboard__donut-layout { display: flex; align-items: center; justify-content: center; gap: 20px; min-height: 190px; }
+  .scent-dashboard__donut { display: block; flex: 0 0 160px; width: 160px; height: 160px; overflow: visible; }
+  .scent-dashboard__donut-track { stroke: #edf1f7; }
+  .scent-dashboard__donut-segment { stroke-linecap: butt; }
+  .scent-dashboard__donut-segment--purchased { stroke: #16a06a; }
+  .scent-dashboard__donut-segment--not-purchased { stroke: #6753ca; }
+  .scent-dashboard__donut-segment--pending { stroke: #e0a518; }
+  .scent-dashboard__donut-total { fill: #183b63; font-size: 23px; font-weight: 700; }
+  .scent-dashboard__donut-caption { fill: #718096; font-size: 8px; letter-spacing: 1px; }
+  .scent-dashboard__donut-legend { display: grid; flex: 1 1 auto; gap: 12px; min-width: 120px; }
+  .scent-dashboard__donut-legend-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) auto; align-items: center; gap: 8px; color: #25364c; font-size: 11px; }
+  .scent-dashboard__donut-swatch { width: 9px; height: 9px; border-radius: 3px; background: #16a06a; }
+  .scent-dashboard__donut-swatch--not-purchased { background: #6753ca; }
+  .scent-dashboard__donut-swatch--pending { background: #e0a518; }
+  .scent-dashboard__donut-legend-row strong { color: #183b63; font-variant-numeric: tabular-nums; }
   .scent-dashboard__bar-list { display: grid; gap: 16px; }
   .scent-dashboard__bar-label { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 6px; color: var(--dash-ink); font-size: 12px; }
   .scent-dashboard__bar-label > span { min-width: 0; overflow-wrap: anywhere; }
@@ -136,6 +151,27 @@
   #content-main > .module th, #content-main > .module td, #content-main > .module a { color: #235783; }
   @media (max-width: 1100px) { .scent-dashboard__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .scent-dashboard__chart--wide { grid-column: span 7; } .scent-dashboard__chart--outcomes { grid-column: span 5; } }
   @media (max-width: 760px) { html body #container #content { padding: 18px 14px 28px !important; } .scent-dashboard__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .scent-dashboard__charts { grid-template-columns: 1fr; } .scent-dashboard__chart--wide, .scent-dashboard__chart--outcomes, .scent-dashboard__chart--stock { grid-column: 1; } .scent-dashboard__bar-list--stock { grid-template-columns: 1fr; } }
+  /* Keep Django dark-mode styles from making report and admin-list rows black. */
+  html body #container #content-main .scent-dashboard__table-wrap,
+  html body #container #content-main .scent-dashboard__table-wrap table { background: #fff !important; }
+  html body #container #content-main .scent-dashboard__table-wrap th { background: #edf3f9 !important; color: #53657c !important; }
+  html body #container #content-main .scent-dashboard__table-wrap td { color: #26364a !important; }
+  html body #container #content-main .scent-dashboard__table-wrap tbody tr:nth-child(odd) td { background: #fff !important; }
+  html body #container #content-main .scent-dashboard__table-wrap tbody tr:nth-child(even) td { background: #f5f8fc !important; }
+  html body #container #content-main .scent-dashboard__table-wrap td a { color: #1268a8 !important; }
+  html body #container #content-main > .module,
+  html body #container #content-main > .module table { background: #fff !important; }
+  html body #container #content-main > .module caption { background: #eaf1f8 !important; color: #183b63 !important; }
+  html body #container #content-main > .module th { background: #edf3f9 !important; color: #53657c !important; }
+  html body #container #content-main > .module tbody tr:nth-child(odd) td { background: #fff !important; }
+  html body #container #content-main > .module tbody tr:nth-child(even) td { background: #f5f8fc !important; }
+  html body #container #content-main > .module tbody tr:nth-child(odd) th { background: #fff !important; }
+  html body #container #content-main > .module tbody tr:nth-child(even) th { background: #f5f8fc !important; }
+  html body #container #content-main > .module td,
+  html body #container #content-main > .module th,
+  html body #container #content-main > .module td a,
+  html body #container #content-main > .module th a { color: #235783 !important; }
+  @media (max-width: 480px) { .scent-dashboard__donut-layout { flex-direction: column; } }
 </style>
 
 <section class="scent-dashboard" aria-label="Store dashboard">
@@ -188,16 +224,24 @@
         {% if dashboard_show_sample_analytics %}<span class="scent-dashboard__preview-tag">SAMPLE</span>{% endif %}
       </div>
       <p class="scent-dashboard__chart-caption">{% if dashboard_show_sample_analytics %}Example purchase status · preview only{% else %}Purchase status across tracked sessions{% endif %}</p>
-        <div class="scent-dashboard__bar-list">
+      <div class="scent-dashboard__donut-layout">
+        <svg class="scent-dashboard__donut" viewBox="0 0 160 160" role="img" aria-label="Visit outcome proportions">
+          <title>Visit outcomes: {{ dashboard_outcome_total }} sessions</title>
+          <circle class="scent-dashboard__donut-track" cx="80" cy="80" r="52" fill="none" stroke-width="18"></circle>
+          {% for row in dashboard_outcome_donut %}
+            <circle class="scent-dashboard__donut-segment scent-dashboard__donut-segment--{{ row.kind }}" cx="80" cy="80" r="52" fill="none" stroke-width="18" stroke-dasharray="{{ row.arc }} {{ dashboard_donut_circumference }}" stroke-dashoffset="{{ row.offset }}" transform="rotate(-90 80 80)">
+              <title>{{ row.label }}: {{ row.count }}</title>
+            </circle>
+          {% endfor %}
+          <text class="scent-dashboard__donut-total" x="80" y="77" text-anchor="middle">{{ dashboard_outcome_total }}</text>
+          <text class="scent-dashboard__donut-caption" x="80" y="96" text-anchor="middle">SESSIONS</text>
+        </svg>
+        <div class="scent-dashboard__donut-legend">
           {% for row in dashboard_outcome_chart %}
-            <div>
-              <div class="scent-dashboard__bar-label"><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div>
-              <div class="scent-dashboard__bar-track" role="img" aria-label="{{ row.label }}: {{ row.count }}">
-                <div class="scent-dashboard__bar-fill scent-dashboard__bar-fill--{{ row.kind }}" style="width: {{ row.percent }}%"></div>
-              </div>
-            </div>
+            <div class="scent-dashboard__donut-legend-row"><span class="scent-dashboard__donut-swatch scent-dashboard__donut-swatch--{{ row.kind }}"></span><span>{{ row.label }}</span><strong>{{ row.count }}</strong></div>
           {% endfor %}
         </div>
+      </div>
     </section>
 
     <section class="scent-dashboard__chart scent-dashboard__chart--stock" aria-labelledby="stock-chart-title">
@@ -207,8 +251,8 @@
         <div class="scent-dashboard__bar-list scent-dashboard__bar-list--stock">
           {% for row in dashboard_stock_chart %}
             <div>
-              <div class="scent-dashboard__bar-label"><span>{{ row.name }}</span><strong>{{ row.stock }}</strong></div>
-              <div class="scent-dashboard__bar-track" role="img" aria-label="{{ row.name }}: {{ row.stock }} units in stock">
+              <div class="scent-dashboard__bar-label"><span>{{ row.name }}</span><strong>{% if row.stock %}{{ row.stock }}{% else %}Out{% endif %}</strong></div>
+              <div class="scent-dashboard__bar-track" role="img" aria-label="{{ row.name }}: {% if row.stock %}{{ row.stock }} units in stock{% else %}Out of stock{% endif %}">
                 <div class="scent-dashboard__bar-fill{% if row.is_low %} scent-dashboard__bar-fill--low{% endif %}" style="width: {{ row.percent }}%"></div>
               </div>
             </div>
@@ -239,7 +283,7 @@
           {% for visitor in dashboard_top_visitors %}
             <tr>
               <td>{% if visitor.is_sample %}{{ visitor.email }}{% else %}<a href="{% url 'admin:accounts_user_change' visitor.pk %}">{{ visitor.email }}</a>{% endif %}</td>
-              <td>{{ visitor.visit_count }}</td><td>{{ visitor.purchase_count }}</td><td>{{ visitor.no_purchase_count }}</td>
+              <td>{{ visitor.visit_count }}</td><td>{% if visitor.purchase_count %}{{ visitor.purchase_count }}{% else %}—{% endif %}</td><td>{% if visitor.no_purchase_count %}{{ visitor.no_purchase_count }}{% else %}—{% endif %}</td>
               <td>{{ visitor.last_visit|date:"M j, Y H:i" }}</td>
             </tr>
           {% empty %}<tr><td colspan="5" class="scent-dashboard__muted">No registered visitors have been tracked yet.</td></tr>{% endfor %}
@@ -262,7 +306,7 @@
             <tr>
               <td>{% if session.is_sample %}{{ session.visitor_label }}{% elif session.user %}<a href="{% url 'admin:accounts_user_change' session.user_id %}">{{ session.user.email }}</a>{% else %}Guest visitor{% endif %}</td>
               <td>{% if session.is_sample %}{{ session.started_at|date:"M j, Y H:i" }}{% else %}<a href="{% url 'admin:tracking_shoppingsession_change' session.pk %}">{{ session.started_at|date:"M j, Y H:i" }}</a>{% endif %}</td>
-              <td>{{ session.event_count }}</td>
+              <td>{% if session.event_count %}{{ session.event_count }}{% else %}—{% endif %}</td>
               <td>{% if session.revenue %}Purchased{% elif session.revenue == False %}Did not purchase{% else %}Pending{% endif %}</td>
             </tr>
           {% empty %}<tr><td colspan="4" class="scent-dashboard__muted">No visitor sessions have been recorded yet.</td></tr>{% endfor %}

@@ -1,4 +1,5 @@
 from datetime import timedelta
+from math import pi
 
 from django.contrib.admin import AdminSite
 from django.contrib.admin.apps import AdminConfig
@@ -33,12 +34,11 @@ class ScentAdminSite(AdminSite):
             .annotate(total=Count("id"))
         }
         daily_values = [visits_by_day.get(first_day + timedelta(days=offset), 0) for offset in range(14)]
-        dashboard_visits = sessions.count()
-        show_sample_analytics = dashboard_visits == 0
+        actual_visits = sessions.count()
+        show_sample_analytics = actual_visits == 0
         if show_sample_analytics:
-            # Preview-only values make the visualizations legible on a new store.
-            # They are never saved to the database or included in the KPI totals.
-            daily_values = [5, 9, 7, 12, 10, 17, 14, 21, 18, 25, 22, 29, 27, 34]
+            # Preview-only figures are internally consistent and never saved.
+            daily_values = [4, 5, 6, 5, 7, 6, 8, 7, 9, 8, 10, 9, 8, 8]
         daily_scale = max(max(daily_values, default=0), 1)
         session_chart = []
         for offset, value in enumerate(daily_values):
@@ -52,7 +52,9 @@ class ScentAdminSite(AdminSite):
                 "height": height,
             })
         session_grid = []
-        for value in sorted({0, daily_scale // 2, daily_scale}):
+        for value in sorted({daily_scale // 2, daily_scale}):
+            if value == 0:
+                continue
             session_grid.append({
                 "value": value,
                 "y": 180 - round(value / daily_scale * 132),
@@ -69,11 +71,21 @@ class ScentAdminSite(AdminSite):
                 ("Did not purchase", 72, "not-purchased"),
                 ("Outcome pending", 10, "pending"),
             ]
-        outcome_scale = max(max((count for _, count, _ in outcome_counts), default=0), 1)
+        outcome_total = sum(count for _, count, _ in outcome_counts)
+        outcome_scale = max(outcome_total, 1)
         outcome_chart = [
             {"label": label, "count": count, "kind": kind, "percent": round(count / outcome_scale * 100)}
             for label, count, kind in outcome_counts
+            if count > 0
         ]
+
+        donut_circumference = round(2 * pi * 52, 2)
+        donut_offset = 0
+        outcome_donut = []
+        for row in outcome_chart:
+            arc = round(donut_circumference * row["count"] / outcome_scale, 2)
+            outcome_donut.append({**row, "arc": arc, "offset": round(-donut_offset, 2)})
+            donut_offset += arc
 
         stock_products = list(
             Product.objects.filter(is_active=True).order_by("-stock", "name").values("name", "stock")[:8]
@@ -122,22 +134,43 @@ class ScentAdminSite(AdminSite):
             )
             recent_sessions = list(sessions.select_related("user").annotate(event_count=Count("events"))[:20])
 
+        identified_visitors = sessions.filter(user__isnull=False).values("user_id").distinct().count()
+        guest_visits = sessions.filter(user__isnull=True).count()
+        purchases = sessions.filter(revenue=True).count()
+        no_purchases = sessions.filter(revenue=False).count()
+        pending_outcomes = sessions.filter(revenue__isnull=True).count()
+        if show_sample_analytics:
+            dashboard_visits = 100
+            identified_visitors = 2
+            guest_visits = 98
+            purchases = 18
+            no_purchases = 72
+            pending_outcomes = 10
+        else:
+            dashboard_visits = actual_visits
+
+        def display_count(value):
+            return value if value else "—"
+
         extra_context = extra_context or {}
         extra_context.update({
-            "dashboard_total_users": get_user_model().objects.count(),
-            "dashboard_active_products": Product.objects.filter(is_active=True).count(),
-            "dashboard_stock_units": Product.objects.filter(is_active=True).aggregate(total=Sum("stock"))["total"] or 0,
-            "dashboard_low_stock": Product.objects.filter(is_active=True, stock__lte=5).count(),
-            "dashboard_visits": sessions.count(),
+            "dashboard_total_users": display_count(get_user_model().objects.count()),
+            "dashboard_active_products": display_count(Product.objects.filter(is_active=True).count()),
+            "dashboard_stock_units": display_count(Product.objects.filter(is_active=True).aggregate(total=Sum("stock"))["total"] or 0),
+            "dashboard_low_stock": Product.objects.filter(is_active=True, stock__lte=5).count() or "Clear",
+            "dashboard_visits": display_count(dashboard_visits),
             "dashboard_show_sample_analytics": show_sample_analytics,
-            "dashboard_identified_visitors": sessions.filter(user__isnull=False).values("user_id").distinct().count(),
-            "dashboard_guest_visits": sessions.filter(user__isnull=True).count(),
-            "dashboard_purchases": sessions.filter(revenue=True).count(),
-            "dashboard_no_purchases": sessions.filter(revenue=False).count(),
-            "dashboard_pending_outcomes": sessions.filter(revenue__isnull=True).count(),
+            "dashboard_identified_visitors": display_count(identified_visitors),
+            "dashboard_guest_visits": display_count(guest_visits),
+            "dashboard_purchases": display_count(purchases),
+            "dashboard_no_purchases": display_count(no_purchases),
+            "dashboard_pending_outcomes": display_count(pending_outcomes),
             "dashboard_session_chart": session_chart,
             "dashboard_session_grid": session_grid,
             "dashboard_outcome_chart": outcome_chart,
+            "dashboard_outcome_donut": outcome_donut,
+            "dashboard_outcome_total": outcome_total or actual_visits,
+            "dashboard_donut_circumference": donut_circumference,
             "dashboard_stock_chart": stock_chart,
             "dashboard_recent_sessions": recent_sessions,
             "dashboard_top_visitors": top_visitors,
