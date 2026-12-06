@@ -33,6 +33,7 @@ backend/apps/orders/             Checkout, order snapshots, stock handling
 backend/apps/tracking/           Shopping sessions, events, feature aggregation
 backend/apps/predictions/        Model loading, inference, prediction metrics
 model/decision_tree/             Saved CART artifact and reproducible training script
+Manim/                          Manim animations of the decision-tree and logistic-regression formulas
 docs/frontend-tracking-api-contract.md
                                 Event, feature, and readiness contract
 docker-compose.yml               PostgreSQL, Django, cleanup worker, frontend

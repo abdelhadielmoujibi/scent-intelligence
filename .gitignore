@@ -11,6 +11,7 @@ __pycache__/
 .coverage
 media/
 **/media/
+Manim/videos/
 .DS_Store
 .idea/
 .vscode/
