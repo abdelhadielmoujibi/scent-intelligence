@@ -10,7 +10,7 @@ Scent Intelligence is a perfume storefront with a Django/PostgreSQL backend and 
 | Backend | Django REST Framework APIs exist for accounts, catalog, cart, orders, tracking, predictions, and admin metrics. |
 | Database | PostgreSQL 16 runs through Docker Compose. Migrations are used for backend schema changes. |
 | Tracking | Browser sessions and events are recorded. Page views, page durations, interactions, outcomes, and context are used for session features. |
-| Model | A tracker-compatible XGBoost artifact is integrated. It uses the `store-session-v1` feature contract and is mounted read-only into the backend container. |
+| Model | A tracker-compatible from-scratch CART decision-tree artifact is integrated. It uses the `store-session-v1` feature contract and is mounted read-only into the backend container. |
 | Admin ML view | Shows model/training metrics, live metrics, predictions, observed outcomes, session features/readiness, and admin-only suggested next steps. |
 | Customer strategies | Suggestions are informational for admins. No price changes, messages, or storefront interventions are triggered automatically. |
 
@@ -32,7 +32,7 @@ backend/apps/cart/               Cart APIs and models
 backend/apps/orders/             Checkout, order snapshots, stock handling
 backend/apps/tracking/           Shopping sessions, events, feature aggregation
 backend/apps/predictions/        Model loading, inference, prediction metrics
-model/xgboost/                   Saved model artifacts and training script/notebooks
+model/decision_tree/             Saved CART artifact and reproducible training script
 docs/frontend-tracking-api-contract.md
                                 Event, feature, and readiness contract
 docker-compose.yml               PostgreSQL, Django, cleanup worker, frontend
@@ -98,13 +98,15 @@ Checkout sends an `Idempotency-Key` so retries cannot create duplicate orders or
 
 ### Active artifact
 
-- Artifact: `model/xgboost/tracker_compatible_model.pkl`
+- Artifact: `model/decision_tree/tracker_compatible_model.pkl`
 - Training source: [UCI Online Shoppers Purchasing Intention dataset](https://archive.ics.uci.edu/dataset/468/online)
 - Runtime implementation: `backend/apps/predictions/inference.py`
 - Contract: `store-session-v1`
-- Docker path: `/ml-model/xgboost/tracker_compatible_model.pkl` (read-only mount)
-- Model version currently saved: `xgb-tracker-d5-t89-v1`
-- Reproducible training entry point: `python model/xgboost/train_tracker_model.py`
+- Docker path: `/ml-model/decision_tree/tracker_compatible_model.pkl` (read-only mount)
+- Model version currently saved: `cart-store-session-entropy-d8-v1`
+- Reproducible training entry point: `python model/decision_tree/train_tracker_model.py`
+
+The active artifact is a CART decision tree implemented from scratch with entropy splits, maximum depth 8, and minimum leaf size 5. It uses the store-session feature order below and a decision threshold of `0.5`.
 
 The model inputs, in order, are:
 
@@ -126,22 +128,21 @@ The storefront does not have equivalent inputs for the source dataset's revenue-
 
 ### Saved held-out benchmark
 
-Current artifact metrics are from the original, naturally imbalanced dataset. Tree depth and round count were selected on validation log loss; the class threshold was selected on validation F1; the following results are from a separate held-out test split of 2,466 sessions:
+Current artifact metrics are from the original, naturally imbalanced holdout. The tree is trained on the balanced training file and evaluated on a separate held-out test split of 2,466 sessions:
 
 | Metric | Held-out result |
 | --- | ---: |
-| Accuracy | 77.1% |
-| Precision | 34.5% |
-| Recall | 52.9% |
-| F1 | 41.7% |
-| Specificity | 81.6% |
-| Log loss | 0.366 |
+| Accuracy | 65.3% |
+| Precision | 25.9% |
+| Recall | 66.8% |
+| F1 | 37.4% |
+| Specificity | 65.1% |
 | Purchase rate in test split | 15.5% |
-| Decision threshold | 23.5% |
+| Decision threshold | 50.0% |
 
-Confusion matrix (actual rows, predicted columns): 1,700 true negatives, 384 false positives, 180 false negatives, and 202 true positives. This is a general online-shopping benchmark, not Scent Intelligence production performance. The dashboard separates saved training/test metrics from live store metrics.
+Confusion matrix (actual rows, predicted columns): 1,356 true negatives, 728 false positives, 127 false negatives, and 255 true positives. This is a general online-shopping benchmark, not Scent Intelligence production performance. The dashboard separates saved training/test metrics from live store metrics.
 
-Retrain after changing the contract or feature formulas. The script requires `numpy`, `pandas`, and `scikit-learn`; it keeps the original class distribution and saves the new artifact at the path above. Recheck test metrics and the decision threshold before deploying a replacement.
+Retrain after changing the contract or feature formulas. The script requires `numpy`, `pandas`, and `scikit-learn`; it trains with the balanced training file, evaluates the untouched original holdout, and saves the artifact at the path above. Recheck test metrics and the decision threshold before deploying a replacement.
 
 ## Prediction readiness and 422/409 handling
 
@@ -203,7 +204,7 @@ The delivery plan and acceptance criteria are in [the roadmap plan](docs/roadmap
 3. **Build a customer visit history view.** The account page shows only the signed-in customer's consented sessions and separates observed outcomes from model estimates. List responses do not contain session tokens or raw visitor IDs.
 4. **Evaluate against store outcomes.** The admin dashboard reports outcome sample size, confusion matrix, multiple thresholds, Brier score, calibration bands, prediction coverage, and consecutive 30-day score/outcome summaries. These become store evidence only after consented, completed visits with outcomes accumulate; the UCI benchmark remains separate.
 5. **Measure customer strategies.** Suggestions remain admin-only. The [strategy experiment protocol](docs/strategy-experiment-protocol.md) defines the control, outcome, consent, and customer-experience gates required before any customer-facing intervention. No experiment is currently running.
-6. **Revisit the feature/model contract.** `model/xgboost/train_no_history_candidate.py` trains and compares a candidate without history-dependent bounce/exit rates on the same held-out UCI completed-session benchmark. See the [model contract review](docs/model-contract-review.md). The artifact is marked `deployed: false`; it is neither active-session validation nor store validation. The backend keeps its strict `store-session-v1` contract and rejects the candidate until a separately reviewed contract is intentionally integrated.
+6. **Revisit the feature/model contract.** The active decision tree uses `store-session-v1` and is evaluated on the original UCI holdout. The benchmark is not proof of performance on perfume shoppers; compare future candidates against the same feature order, holdout policy, calibration, coverage, and consented store outcomes before promotion.
 
 ## Privacy and operational notes
 

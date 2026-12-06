@@ -34,7 +34,7 @@ services:
     environment:
       ALLOWED_HOSTS: ${ALLOWED_HOSTS:-localhost,127.0.0.1},${PUBLIC_IP:-145.241.175.207},web
       DJANGO_SUPERUSER_PASSWORD: ${ADMIN_PASSWORD}
-      ML_MODEL_PATH: /ml-model/xgboost/tracker_compatible_model.pkl
+      ML_MODEL_PATH: /ml-model/decision_tree/tracker_compatible_model.pkl
     depends_on:
       db:
         condition: service_healthy

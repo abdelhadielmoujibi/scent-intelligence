@@ -1,39 +1,45 @@
-# Model contract review: history rates
+# Model contract review: store-session decision tree
 
 ## Scope
 
-This is an offline comparison between the deployed-contract UCI benchmark and a nine-feature candidate that removes `BounceRates` and `ExitRates`. Both are evaluated on the same stratified 20% held-out split (2,466 visits) from the original 12,330-row UCI Online Shoppers dataset. The remaining train/validation partition and random seeds match `train_tracker_model.py`; each model selects its decision threshold on validation data.
+The active backend artifact is a from-scratch CART decision tree trained on the balanced UCI training file with the exact `store-session-v1` feature order. Metrics below come from the original, naturally imbalanced 20% holdout of 2,466 sessions.
 
-These are completed-session UCI results, not store outcomes. They do not measure active-session behavior. In particular, dropping the history-rate inputs does not make the model ready for customer-facing or live-session use.
+These are completed-session UCI results, not store outcomes. They do not measure active-session behavior or Scent Intelligence perfume shoppers.
 
 ## Held-out metrics
 
-| Metric | Current `store-session-v1` (11 features) | No-history candidate (9 features) |
-| --- | ---: | ---: |
-| Version | `xgb-tracker-d5-t89-v1` | `xgb-no-history-d3-t111-v1` |
-| Decision threshold | 0.235 | 0.250 |
-| Accuracy | 77.13% | 79.85% |
-| Precision | 34.47% | 37.02% |
-| Recall | 52.88% | 42.93% |
-| F1 | 41.74% | 39.76% |
-| Log loss | 0.36595 | 0.37031 |
-| Brier score | 0.11531 | 0.11629 |
-| False positives | 384 | 279 |
-| False negatives | 180 | 218 |
+| Metric | Active decision tree |
+| --- | ---: |
+| Version | `cart-store-session-entropy-d8-v1` |
+| Decision threshold | 0.500 |
+| Accuracy | 65.33% |
+| Precision | 25.94% |
+| Recall | 66.75% |
+| F1 | 37.36% |
+| Specificity | 65.07% |
+| False positives | 728 |
+| False negatives | 127 |
 
-The dataset's held-out purchase rate is 15.49%. The candidate has higher accuracy and precision, but lower recall and F1, with slightly worse log loss and Brier score. Its higher accuracy partly reflects the majority no-purchase class; accuracy alone does not establish that the candidate is preferable. Thresholds were selected independently on validation data, so compare the chosen policies as well as the probability metrics.
+The held-out purchase rate is 15.49%. Accuracy alone is not sufficient because the no-purchase class is the majority class; monitor precision, recall, F1, calibration, and coverage together.
 
 ## Contract and release decision
 
-- Candidate features: `Administrative`, `Administrative_Duration`, `Informational`, `Informational_Duration`, `ProductRelated`, `ProductRelated_Duration`, `Month`, `VisitorType`, and `Weekend`.
-- Candidate artifact: `model/xgboost/no_history_candidate.pkl`; comparison output: `model/xgboost/no_history_candidate_metrics.json`.
-- The artifact declares `feature_contract_version: store-session-no-history-v1` and `deployed: false`.
-- Backend inference remains pinned to `store-session-v1` and its 11-feature order. It rejects a mismatched artifact instead of silently scoring it.
-- Keep the candidate offline. Before reconsidering deployment, collect consented store sessions, evaluate both contracts on a held-out time-based store split with known purchase outcomes, report coverage and calibration, and review cold-start readiness for missing current-session features.
-- A separate active-session model needs event-time store examples and leakage-safe labels. Completed-session UCI rows do not provide that evidence.
+- Active artifact: `model/decision_tree/tracker_compatible_model.pkl`.
+- Reproducible training entry point: `python model/decision_tree/train_tracker_model.py`.
+- Feature contract: `store-session-v1` with the ordered 11 inputs used by `backend/apps/tracking/features.py`.
+- The artifact is a CART tree with entropy splits, maximum depth 8, minimum leaf size 5, and threshold `0.5`.
+- The backend validates the model type, feature contract, feature order, and required tree fields before serving predictions.
+- Keep the model as a monitored baseline until consented Scent Intelligence sessions provide enough real outcomes for a store-specific evaluation.
 
-Reproduce the candidate and report with:
+## Feature responsibility
 
-```bash
-python model/xgboost/train_no_history_candidate.py
-```
+| Feature group | Source | Frontend responsibility |
+| --- | --- | --- |
+| Administrative / Informational / ProductRelated counts and durations | `PAGE_VIEW` and `PAGE_DURATION` events grouped by `page_type` | Classify routes consistently and send elapsed seconds on route exit |
+| Month / Weekend | Session start timestamp in the supplied timezone | Send a valid IANA timezone |
+| VisitorType | Account and pseudonymous visitor history | Persist a random visitor UUID where consent permits |
+| BounceRates / ExitRates | Backend aggregation from prior completed sessions | Send canonical events; do not send model feature values directly |
+
+`PageValues`, `SpecialDay`, device/browser labels, region, traffic source, and interaction totals remain diagnostic values. They are not passed to the active tree because their meanings or collection coverage do not match the store-session contract.
+
+The prediction endpoint returns `409` with `WAITING_FOR_SESSION_DATA`, `WAITING_FOR_HISTORY`, or `INCOMPLETE_SESSION_DATA` when scoring is premature. The admin reads readiness from the feature endpoint and disables Predict until the required inputs are available.
