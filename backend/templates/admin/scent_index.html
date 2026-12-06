@@ -68,6 +68,74 @@
   @media (max-width: 1100px) { .scent-dashboard__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 760px) { .scent-dashboard__charts { grid-template-columns: 1fr; } .scent-dashboard__chart--wide { grid-column: auto; } .scent-dashboard__hero { align-items: flex-start; flex-direction: column; } }
   @media (max-width: 560px) { .scent-dashboard__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; } .scent-dashboard__card { min-height: 100px; padding: 14px; } .scent-dashboard__value { font-size: 25px; } .scent-dashboard__chart { padding: 16px; } }
+
+  /* Power BI-inspired report canvas */
+  html body { background: #f2f5f9; color: #1c2738; font-family: "Segoe UI", Arial, sans-serif; }
+  html body #container { width: 100% !important; max-width: none !important; min-width: 0 !important; }
+  html body #container #content { display: block !important; width: auto !important; max-width: none !important; margin: 0 !important; padding: 24px 32px 40px !important; background: #f2f5f9; }
+  html body #container #content-main { display: block !important; float: none !important; width: 100% !important; max-width: none !important; margin: 0 !important; }
+  html body #container #content-related { display: none !important; }
+  html body #header { background: #12345a; color: #fff; }
+  html body #branding h1 { color: #fff; }
+  html body #user-tools, html body #user-tools a:link, html body #user-tools a:visited { color: #eaf3ff; }
+  html body #content > h1 { margin: 0 0 18px; color: #183b63; font-size: 23px; font-weight: 600; }
+  .scent-dashboard { --dash-ink: #172b45; --dash-muted: #68788e; --dash-panel: #fff; --dash-line: #e2e8f0; --dash-teal: #00a6a6; --dash-gold: #d79b00; margin: 0 0 32px; color: #172b45; }
+  .scent-dashboard__hero { align-items: center; margin: 0 0 18px; padding: 22px 26px; border: 0; border-radius: 12px; background: linear-gradient(108deg, #0f6cbd 0%, #164a83 60%, #263c78 100%); box-shadow: 0 5px 16px rgba(25, 61, 103, .15); }
+  .scent-dashboard__eyebrow { color: #c9e8ff; }
+  .scent-dashboard__heading { color: #fff; }
+  .scent-dashboard__intro { color: #e1efff; }
+  .scent-dashboard__status { border-color: rgba(255,255,255,.32); background: rgba(255,255,255,.12); color: #fff; }
+  .scent-dashboard__status-dot { background: #91e2c1; box-shadow: 0 0 10px rgba(145,226,193,.7); }
+  .scent-dashboard__cards { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+  .scent-dashboard__card { min-height: 104px; padding: 16px 18px; border: 0; border-radius: 10px; background: var(--tile-bg, linear-gradient(135deg,#0f6cbd,#235da0)); box-shadow: 0 3px 10px rgba(30, 55, 85, .12); }
+  .scent-dashboard__card::before, .scent-dashboard__card::after { display: none; }
+  .scent-dashboard__card--users { --tile-bg: linear-gradient(135deg,#5b46c4,#7865df); }
+  .scent-dashboard__card--products { --tile-bg: linear-gradient(135deg,#0878c9,#1766ad); }
+  .scent-dashboard__card--stock { --tile-bg: linear-gradient(135deg,#0096c7,#0879ad); }
+  .scent-dashboard__card--low { --tile-bg: linear-gradient(135deg,#d05b36,#b84432); }
+  .scent-dashboard__card--visits { --tile-bg: linear-gradient(135deg,#138a9a,#087284); }
+  .scent-dashboard__card--identified { --tile-bg: linear-gradient(135deg,#15966a,#10744f); }
+  .scent-dashboard__card--guests { --tile-bg: linear-gradient(135deg,#6e52bb,#53399b); }
+  .scent-dashboard__card--purchases { --tile-bg: linear-gradient(135deg,#15966a,#0e754e); }
+  .scent-dashboard__card--no-purchases { --tile-bg: linear-gradient(135deg,#c74e5a,#a93b4d); }
+  .scent-dashboard__card--pending { --tile-bg: linear-gradient(135deg,#c38a16,#a86d0c); }
+  .scent-dashboard__label { max-width: none; margin-bottom: 13px; color: rgba(255,255,255,.87); font-size: 11px; }
+  .scent-dashboard__value { color: #fff; font-size: 28px; }
+  .scent-dashboard__charts { grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 14px; }
+  .scent-dashboard__chart { padding: 18px 20px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; box-shadow: 0 3px 12px rgba(33, 54, 82, .06); }
+  .scent-dashboard__chart--wide { grid-column: span 8; }
+  .scent-dashboard__chart--outcomes { grid-column: span 4; }
+  .scent-dashboard__chart--stock { grid-column: 1 / -1; }
+  .scent-dashboard__chart-title { color: #183b63; font-size: 15px; }
+  .scent-dashboard__chart-caption { color: #718096; }
+  .scent-dashboard__preview-tag { border-color: #f0d48a; background: #fff9e8; color: #8b6500; }
+  .scent-dashboard__chart-grid { stroke: #e8edf4; }
+  .scent-dashboard__chart-axis { fill: #738198; }
+  .scent-dashboard__chart-bar { fill: #1685d1; }
+  .scent-dashboard__chart-empty { color: #718096; }
+  .scent-dashboard__bar-list--stock { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+  .scent-dashboard__bar-label { color: #25364c; }
+  .scent-dashboard__bar-label strong { color: #183b63; }
+  .scent-dashboard__bar-track { background: #e9eef5; }
+  .scent-dashboard__bar-fill { background: linear-gradient(90deg,#1384c8,#3aa7dd); }
+  .scent-dashboard__bar-fill--purchased { background: linear-gradient(90deg,#10865d,#32b889); }
+  .scent-dashboard__bar-fill--not-purchased { background: linear-gradient(90deg,#5c46c4,#8877df); }
+  .scent-dashboard__bar-fill--pending { background: linear-gradient(90deg,#cc8b12,#e8b844); }
+  .scent-dashboard__bar-fill--low { background: linear-gradient(90deg,#bb493c,#e27661); }
+  .scent-dashboard__action { border-color: #c8d8eb; background: #fff; color: #145a97 !important; box-shadow: 0 2px 6px rgba(33,54,82,.05); }
+  .scent-dashboard__action:hover { background: #edf6ff; }
+  .scent-dashboard__section-header .scent-dashboard__heading { color: #183b63; }
+  .scent-dashboard__section-note, .scent-dashboard__muted { color: #718096; }
+  .scent-dashboard__table-wrap { border-color: #dfe6ef; background: #fff; box-shadow: 0 2px 9px rgba(33,54,82,.04); }
+  .scent-dashboard th { background: #edf3f9; color: #53657c; }
+  .scent-dashboard th, .scent-dashboard td { border-bottom-color: #e7edf4; }
+  .scent-dashboard td { color: #26364a; }
+  .scent-dashboard td a { color: #1268a8; }
+  #content-main > .module { overflow: hidden; border: 1px solid #dfe6ef; border-radius: 10px; background: #fff; box-shadow: 0 2px 8px rgba(33,54,82,.04); }
+  #content-main > .module caption { background: #eaf1f8; color: #183b63; }
+  #content-main > .module th, #content-main > .module td, #content-main > .module a { color: #235783; }
+  @media (max-width: 1100px) { .scent-dashboard__cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } .scent-dashboard__chart--wide { grid-column: span 7; } .scent-dashboard__chart--outcomes { grid-column: span 5; } }
+  @media (max-width: 760px) { html body #container #content { padding: 18px 14px 28px !important; } .scent-dashboard__cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } .scent-dashboard__charts { grid-template-columns: 1fr; } .scent-dashboard__chart--wide, .scent-dashboard__chart--outcomes, .scent-dashboard__chart--stock { grid-column: 1; } .scent-dashboard__bar-list--stock { grid-template-columns: 1fr; } }
 </style>
 
 <section class="scent-dashboard" aria-label="Store dashboard">
@@ -114,7 +182,7 @@
         </svg>
     </section>
 
-    <section class="scent-dashboard__chart" aria-labelledby="outcome-chart-title">
+    <section class="scent-dashboard__chart scent-dashboard__chart--outcomes" aria-labelledby="outcome-chart-title">
       <div class="scent-dashboard__chart-header">
         <h3 id="outcome-chart-title" class="scent-dashboard__chart-title">Visit outcomes</h3>
         {% if dashboard_show_sample_analytics %}<span class="scent-dashboard__preview-tag">SAMPLE</span>{% endif %}
@@ -132,11 +200,11 @@
         </div>
     </section>
 
-    <section class="scent-dashboard__chart" aria-labelledby="stock-chart-title">
+    <section class="scent-dashboard__chart scent-dashboard__chart--stock" aria-labelledby="stock-chart-title">
       <div class="scent-dashboard__chart-header"><h3 id="stock-chart-title" class="scent-dashboard__chart-title">Stock by product</h3><span class="scent-dashboard__preview-tag">LIVE</span></div>
       <p class="scent-dashboard__chart-caption">Top active products by units in stock · red means 5 or fewer</p>
       {% if dashboard_stock_chart %}
-        <div class="scent-dashboard__bar-list">
+        <div class="scent-dashboard__bar-list scent-dashboard__bar-list--stock">
           {% for row in dashboard_stock_chart %}
             <div>
               <div class="scent-dashboard__bar-label"><span>{{ row.name }}</span><strong>{{ row.stock }}</strong></div>
