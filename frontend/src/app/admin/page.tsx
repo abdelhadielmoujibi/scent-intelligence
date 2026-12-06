@@ -670,14 +670,14 @@ export default function AdminDashboardPage() {
               </div>
               {metrics?.model?.feature_names?.length ? <div className="flex flex-wrap gap-1.5">{metrics.model.feature_names.map((name) => <span key={name} className="border border-[#E5E5E5] bg-[#FAFAFA] px-2 py-1 text-[10px] font-mono">{name}</span>)}</div> : null}
               <div className="text-[11px] text-[#767676]">
-                Held-out benchmark is from model training; live performance below uses only sessions with observed outcomes.
+                Stored held-out benchmark metrics are shown above; live performance below uses only sessions with observed outcomes.
               </div>
-              {metrics?.model?.decision_threshold != null && <div className="text-[11px] text-[#555555]">Purchase intent cutoff: {(metrics.model.decision_threshold * 100).toFixed(1)}% (selected on validation data)</div>}
+              {metrics?.model?.decision_threshold != null && <div className="text-[11px] text-[#555555]">Purchase intent cutoff: {(metrics.model.decision_threshold * 100).toFixed(1)}% (configured for this artifact)</div>}
               {metrics?.model?.input_contract_notes?.map((note) => <div key={note} className="text-[11px] text-[#8A5B24]">• {note}</div>)}
               {metrics?.model?.training_metrics && <div className="flex flex-wrap gap-x-5 gap-y-2 text-[11px] text-[#555555] pt-1">
                 {([ ["Precision", "precision"], ["Recall", "recall"], ["Specificity", "specificity"], ["Log loss", "log_loss"] ] as const).map(([label, key]) => {
                   const value = metrics.model?.training_metrics?.[key];
-                  return <span key={key}>Training {label}: {value != null ? (key === "log_loss" ? value.toFixed(3) : `${(value * 100).toFixed(1)}%`) : "—"}</span>;
+                  return <span key={key}>Artifact {label}: {value != null ? (key === "log_loss" ? value.toFixed(3) : `${(value * 100).toFixed(1)}%`) : "—"}</span>;
                 })}
               </div>}
               {metrics?.model?.training_metrics?.confusion_matrix && <div className="flex flex-wrap gap-4 text-[10px] text-[#555555]">{Object.entries(metrics.model.training_metrics.confusion_matrix).map(([label, count]) => <span key={label}>Test {label.replaceAll("_", " ")}: <strong>{count}</strong></span>)}</div>}

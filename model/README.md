@@ -34,13 +34,21 @@ All learned scaling parameters are fitted on training data and reused for test d
 
 Notebook: [`decision_tree/decision_tree.ipynb`](decision_tree/decision_tree.ipynb)
 
-The tree is implemented from scratch with vectorized NumPy split search. It supports Gini impurity and entropy, then selects a depth using the notebook's train/test split. It uses converted numeric values without standardization; monotonic feature scaling would not change the split order. The saved artifact is `cart-entropy-d8-v1`.
+The tree is implemented from scratch with vectorized NumPy split search. It supports Gini impurity and entropy, then selects a depth using the notebook's train/test split. It uses converted numeric values without standardization; monotonic feature scaling would not change the split order. The notebook artifact is `cart-entropy-d8-v1`.
+
+The backend uses [`decision_tree/tracker_compatible_model.pkl`](decision_tree/tracker_compatible_model.pkl), trained by [`decision_tree/train_tracker_model.py`](decision_tree/train_tracker_model.py). This artifact uses the exact 11-feature `store-session-v1` contract and evaluates on the original untouched holdout.
 
 Saved artifact metrics:
 
 | Accuracy | Precision | Recall | F1 |
 | ---: | ---: | ---: | ---: |
 | 90.14% | 91.00% | 89.09% | 90.03% |
+
+Backend artifact metrics on the untouched holdout:
+
+| Accuracy | Precision | Recall | F1 |
+| ---: | ---: | ---: | ---: |
+| 65.33% | 25.94% | 66.75% | 37.36% |
 
 The tree is easy to inspect and explain. Deep trees can overfit, so `max_depth` and `min_samples_leaf` should be selected with validation data.
 
@@ -101,23 +109,24 @@ Summary of the saved artifacts:
 
 | Model artifact | Evaluation scope | Accuracy | Precision | Recall | F1 | Deployment status |
 | --- | --- | ---: | ---: | ---: | ---: | --- |
-| Decision tree `cart-entropy-d8-v1` | Balanced-file split | 90.14% | 91.00% | 89.09% | 90.03% | Baseline |
+| Decision tree `cart-entropy-d8-v1` | Balanced-file split | 90.14% | 91.00% | 89.09% | 90.03% | Notebook baseline |
+| Tracker tree `cart-store-session-entropy-d8-v1` | Original untouched holdout | 65.33% | 25.94% | 66.75% | 37.36% | Active backend artifact |
 | KNN `knn-balanced-v1` | Balanced-file split | 84.53% | 81.03% | 90.17% | 85.36% | Baseline |
 | Logistic `logistic-poly2-v1` | Balanced-file split | 86.06% | 86.92% | 84.89% | 85.90% | Baseline |
 | Linear SVC `svc-linear-balanced-c1-v1` | Original untouched holdout | 62.57% | 23.51% | 62.83% | 34.21% | Benchmark |
 
 ## Recommendation
 
-Among the remaining saved models, use the decision tree as the strongest offline baseline: it has the highest F1 in the balanced-file comparison and remains easy to inspect. Re-evaluate it on the original untouched holdout before deployment, using the same feature contract and threshold policy as the service.
+The decision tree is the active backend model because its tracker-compatible artifact matches the store-session feature contract and its inference path is implemented in Django. Its untouched-holdout F1 is modest, so treat it as a baseline while consented Scent Intelligence outcomes accumulate.
 
 Keep logistic regression as the compact probability baseline and use its L1/L2 variants when coefficient shrinkage or sparsity is useful. KNN remains a teaching and benchmark model because inference scales with the stored training set. The current linear SVC is a margin baseline, but its holdout F1 is substantially lower than the decision tree's balanced-split F1 and it does not provide calibrated probabilities by default.
 
-There is currently no production model artifact in this folder. The backend configuration still points to the removed `model/xgboost/tracker_compatible_model.pkl` path, so update the backend adapter and artifact path before enabling prediction requests.
+The backend configuration points to `model/decision_tree/tracker_compatible_model.pkl`. The artifact is mounted read-only in Docker and loaded by `backend/apps/predictions/inference.py`.
 
 Before using any model to influence customer-facing behavior, retrain or calibrate it with consented Scent Intelligence outcomes. The UCI benchmark is a starting point; it is not evidence of performance on perfume shoppers. Compare future candidates on the same feature contract, the same untouched holdout policy, F1, recall, precision, calibration, coverage, and business outcomes.
 
 ## Running the notebooks
 
-Run notebooks from the repository root or from their model subdirectory. The notebooks resolve the CSV files from the `model` folder and save their artifacts beside the corresponding notebook. The previous backend model path was `model/xgboost/tracker_compatible_model.pkl`. That directory has been removed, and no replacement path has been selected yet.
+Run notebooks from the repository root or from their model subdirectory. The notebooks resolve the CSV files from the `model` folder and save their artifacts beside the corresponding notebook. Rebuild the backend artifact with `python model/decision_tree/train_tracker_model.py` after changing the feature contract or tree settings.
 
 The model code is educational and mostly implemented from scratch. The saved SVC benchmark uses scikit-learn by design, while its L1/L2 teaching implementation is written with NumPy.

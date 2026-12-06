@@ -16,7 +16,7 @@ TRACKING_SESSION_TIMEOUT_MINUTES = env.int("TRACKING_SESSION_TIMEOUT_MINUTES", d
 TRACKING_MIN_BOUNCE_RATE_SESSIONS = env.int("TRACKING_MIN_BOUNCE_RATE_SESSIONS", default=10)
 TRACKING_MIN_EXIT_RATE_PAGE_VIEWS = env.int("TRACKING_MIN_EXIT_RATE_PAGE_VIEWS", default=10)
 # Set this to the artifact trained for the store-session-v1 feature contract.
-ML_MODEL_PATH = env("ML_MODEL_PATH", default=str(BASE_DIR.parent / "model" / "xgboost" / "tracker_compatible_model.pkl"))
+ML_MODEL_PATH = env("ML_MODEL_PATH", default=str(BASE_DIR.parent / "model" / "decision_tree" / "tracker_compatible_model.pkl"))
 # Retained only as a diagnostic feature; it is excluded from store-session-v1 inference.
 PAGE_VALUE_MAP = {
     "HOME": 0.2,

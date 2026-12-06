@@ -51,4 +51,4 @@ Use soft-margin L2 as the default SVM formulation for the project data. It handl
 
 Use soft-margin L1 when a sparse feature set is useful and you want weak or irrelevant coefficients to shrink toward zero. Use hard margin only as a teaching or controlled experiment on data that is demonstrably separable. For a deployed SVM, select `C` and `lambda_reg` using validation data, evaluate on an untouched holdout, and calibrate decision scores before treating them as purchase probabilities.
 
-The previous integrated model artifact was removed from `model/xgboost`. The backend therefore has no active replacement model path until an explicit SVC adapter and feature contract are added.
+The backend currently uses the tracker-compatible decision-tree artifact at `model/decision_tree/tracker_compatible_model.pkl`. Promoting SVC would require an explicit backend adapter, feature contract, and evaluation against the same untouched holdout.
