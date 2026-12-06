@@ -2,6 +2,7 @@ from django.contrib import admin
 from django.db import DatabaseError, connections
 from django.http import JsonResponse
 from django.urls import include, path
+from django.views.generic import RedirectView
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
 from rest_framework_simplejwt.views import TokenRefreshView
 from apps.accounts.views import EmailLoginView
@@ -16,6 +17,7 @@ def health_check(request):
     return JsonResponse({"status": "ok"})
 
 urlpatterns = [
+    path("", RedirectView.as_view(url="/admin/", permanent=False), name="root"),
     path("health/", health_check, name="health-check"),
     path("admin/", admin.site.urls),
     path("api/auth/token/", EmailLoginView.as_view(), name="token_obtain_pair"),

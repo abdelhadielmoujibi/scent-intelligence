@@ -57,15 +57,20 @@ The Next.js API routes proxy browser requests to Django. Django owns authenticat
 
    The password is read from `ADMIN_PASSWORD`. Superusers receive the application `ADMIN` role. Skip this if the admin already exists.
 
+The database starts with an empty catalog. Migrations create tables only; they do not create product or category records. Sign in to the dashboard and add a category before adding products. The bundled images are static frontend assets and do not create catalog records by themselves.
+
 | Service | Address |
 | --- | --- |
 | Storefront | <http://localhost:3000> |
+| Admin dashboard | <http://localhost:3000/admin/> |
 | API | <http://localhost:8000/api/> |
 | API documentation | <http://localhost:8000/api/docs/> |
-| Django admin | <http://localhost:8000/admin/> |
+| Django admin | <http://localhost:8000/> (redirects to `/admin/`) |
 | PostgreSQL | `localhost:5432` |
 
-The browser API base URL defaults to `http://localhost:8000/api` (`NEXT_PUBLIC_API_BASE_URL`). Django browser origins are controlled by `CORS_ALLOWED_ORIGINS`.
+For a cloud VM, open ports 3000 and 8000 in its firewall/security group. Add the VM's public IP or domain to `ALLOWED_HOSTS` in `.env`; use `http://<VM-IP>:3000/admin/` for the application dashboard and `http://<VM-IP>:8000/` for Django admin. Create the superuser once as above. Add catalog categories and products in the application dashboard; an empty database returns an empty catalog even when the frontend image files are present.
+
+The storefront calls same-origin Next.js API routes, which proxy requests to Django over the Compose network. Django browser origins are controlled by `CORS_ALLOWED_ORIGINS` for any direct browser-to-API integrations.
 
 Stop the stack with `docker compose down`. PostgreSQL data remains in the `postgres_data` volume. `docker compose down -v` also deletes that data.
 
