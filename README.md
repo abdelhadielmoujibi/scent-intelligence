@@ -226,4 +226,4 @@ The delivery plan and acceptance criteria are in [the roadmap plan](docs/roadmap
 - Keep secrets in `.env`; do not commit `.env`, passwords, JWTs, or session tokens.
 - Analytics collection starts only after an explicit opt-in. The backend HMACs first-party visitor UUIDs and only accepts events for sessions with active consent. Withdrawal stops new collection; previously consented events remain for aggregate measurement as disclosed in the consent control.
 - Keep event paths and metadata free of names, email addresses, raw search text, and unnecessary personal data. Region is not sent by the current storefront; timezone is disclosed in the consent prompt and used for local session features.
-- Keep model artifact and preprocessing/feature contract versioned together. Deploy only the artifact expected by backend inference; never retrain during an API request.
+- Keep model artifact and preprocessing/feature contract versioned together. Deploy only the artifact expected by backend inference;

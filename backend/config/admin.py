@@ -21,6 +21,7 @@ class ScentAdminSite(AdminSite):
 
     def index(self, request, extra_context=None):
         from apps.catalog.models import Product
+        from apps.predictions.inference import model_status
         from apps.tracking.models import ShoppingSession
 
         sessions = ShoppingSession.objects.all()
@@ -86,6 +87,25 @@ class ScentAdminSite(AdminSite):
             arc = round(donut_circumference * row["count"] / outcome_scale, 2)
             outcome_donut.append({**row, "arc": arc, "offset": round(-donut_offset, 2)})
             donut_offset += arc
+
+        # Model accuracy is based only on saved predictions that now have a
+        # recorded outcome, using the currently configured model version.
+        active_model = model_status()
+        evaluated_predictions = sessions.filter(
+            analytics_consent=True,
+            revenue__isnull=False,
+            predicted_purchase__isnull=False,
+            purchase_probability__isnull=False,
+            model_version=active_model["version"],
+        ) if active_model["available"] else sessions.none()
+        prediction_total = evaluated_predictions.count()
+        prediction_correct = evaluated_predictions.filter(
+            Q(revenue=True, predicted_purchase=True)
+            | Q(revenue=False, predicted_purchase=False)
+        ).count()
+        prediction_incorrect = prediction_total - prediction_correct
+        prediction_accuracy = round(prediction_correct / prediction_total * 100) if prediction_total else None
+        prediction_accuracy_arc = round(donut_circumference * prediction_correct / prediction_total, 2) if prediction_total else 0
 
         stock_products = list(
             Product.objects.filter(is_active=True).order_by("-stock", "name").values("name", "stock")[:8]
@@ -182,6 +202,13 @@ class ScentAdminSite(AdminSite):
             "dashboard_outcome_donut": outcome_donut,
             "dashboard_outcome_total": outcome_total or actual_visits,
             "dashboard_donut_circumference": donut_circumference,
+            "dashboard_prediction_total": prediction_total,
+            "dashboard_prediction_correct": prediction_correct,
+            "dashboard_prediction_incorrect": prediction_incorrect,
+            "dashboard_prediction_accuracy": prediction_accuracy,
+            "dashboard_prediction_accuracy_arc": prediction_accuracy_arc,
+            "dashboard_prediction_model_version": active_model["version"] if active_model["available"] else "",
+            "dashboard_prediction_model_available": active_model["available"],
             "dashboard_stock_chart": stock_chart,
             "dashboard_recent_sessions": recent_sessions,
             "dashboard_top_visitors": top_visitors,
