@@ -21,7 +21,7 @@ interface OfferContextValue {
 const OFFER_KEY = "abir_coupon_offer_v1";
 const DECIDED_KEY = "abir_offer_decided_session_v1";
 const FIRST_ASK_DELAY_MS = 2500;
-const MIN_ASK_INTERVAL_MS = 20000;
+const MIN_ASK_INTERVAL_MS = 5000;
 
 function readStoredOffer(): CouponOffer | null {
   try {
@@ -125,7 +125,7 @@ export function OfferProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const first = window.setTimeout(() => void askForOffer(), FIRST_ASK_DELAY_MS);
-    const repeat = window.setInterval(() => void askForOffer(), MIN_ASK_INTERVAL_MS + 5000);
+    const repeat = window.setInterval(() => void askForOffer(), MIN_ASK_INTERVAL_MS + 1000);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(repeat);

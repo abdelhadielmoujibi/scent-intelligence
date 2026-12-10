@@ -27,6 +27,7 @@ def offer_settings():
         "control_share": min(1.0, max(0.0, float(getattr(settings, "OFFER_CONTROL_SHARE", 0.2)))),
         "min_product_views": max(0, int(getattr(settings, "OFFER_MIN_PRODUCT_VIEWS", 2))),
         "valid_hours": max(1, int(getattr(settings, "OFFER_VALID_HOURS", 24))),
+        "demo_mode": bool(getattr(settings, "OFFER_DEMO_MODE", False)),
     }
 
 
@@ -76,16 +77,26 @@ def evaluate_session(session):
         # In-session scoring: same inputs and artifact as the completed-session
         # prediction, evaluated on the visit so far.
         readiness = prediction_readiness(features, data["unavailable_features"], session_ended=False)
-        if not readiness["ready"]:
-            raise OfferNotReady(readiness["state"], readiness.get("missing_features"))
-
-        predicted, probability, version = predict(features)
-        if predicted:
-            arm = SessionOffer.Arm.NOT_TARGETED
-        elif _random.random() < cfg["control_share"]:
-            arm = SessionOffer.Arm.CONTROL
-        else:
+        if cfg["demo_mode"]:
+            # Score the visit if the model can, but always hand out the coupon.
+            predicted, probability, version = False, 0.0, "unscored"
+            if readiness["ready"]:
+                try:
+                    predicted, probability, version = predict(features)
+                except Exception:
+                    pass
+            version = f"{version}+demo"[:50]
             arm = SessionOffer.Arm.TREATMENT
+        elif not readiness["ready"]:
+            raise OfferNotReady(readiness["state"], readiness.get("missing_features"))
+        else:
+            predicted, probability, version = predict(features)
+            if predicted:
+                arm = SessionOffer.Arm.NOT_TARGETED
+            elif _random.random() < cfg["control_share"]:
+                arm = SessionOffer.Arm.CONTROL
+            else:
+                arm = SessionOffer.Arm.TREATMENT
 
         offer = SessionOffer(
             session=locked,
@@ -155,7 +166,8 @@ def experiment_summary():
     Rates use finished sessions with a known outcome only.
     """
     cfg = offer_settings()
-    offers = SessionOffer.objects.all()
+    # Demo-mode coupons were not randomized, so they are not experiment data.
+    offers = SessionOffer.objects.exclude(model_version__endswith="+demo")
     arms = []
     for arm, label in ((SessionOffer.Arm.TREATMENT, "Coupon shown"), (SessionOffer.Arm.CONTROL, "No coupon (control)")):
         group = offers.filter(arm=arm)

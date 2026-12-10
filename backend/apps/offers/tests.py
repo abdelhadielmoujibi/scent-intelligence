@@ -23,6 +23,7 @@ def browse(session, product_views=2):
                                     page_path="/product/x", duration_seconds=30)
 
 
+@override_settings(OFFER_DEMO_MODE=False, OFFER_MIN_PRODUCT_VIEWS=2, OFFER_PERCENT_OFF=10)
 class OfferTestBase(TestCase):
     def setUp(self):
         self.client = APIClient()
@@ -91,6 +92,33 @@ class EvaluateTests(OfferTestBase):
         self.session.ended_at = timezone.now()
         self.session.save()
         self.assertEqual(self.evaluate().data, {"status": "no_offer"})
+
+
+@override_settings(OFFER_DEMO_MODE=True, OFFER_PERCENT_OFF=60, OFFER_MIN_PRODUCT_VIEWS=3, OFFER_CONTROL_SHARE=1.0)
+class DemoModeTests(OfferTestBase):
+    def test_waits_for_three_products(self):
+        browse(self.session, product_views=2)
+        self.assertEqual(self.evaluate().status_code, 202)
+
+    @mock.patch("apps.offers.services.prediction_readiness", return_value=READY)
+    @mock.patch("apps.offers.services.predict", return_value=(1, 0.9, "test-model"))
+    def test_always_gives_60_percent_coupon_even_to_predicted_buyer(self, *_):
+        browse(self.session, product_views=3)
+        response = self.evaluate()
+        self.assertEqual(response.data["status"], "offer")
+        self.assertEqual(response.data["offer"]["percent_off"], 60)
+        offer = self.session.offer
+        self.assertEqual(offer.model_version, "test-model+demo")
+        self.assertTrue(offer.predicted_purchase)
+        self.assertEqual(self.client.get("/api/offers/admin/experiment/").status_code, 403)
+        from .services import experiment_summary
+        self.assertEqual(experiment_summary()["arms"][0]["visitors"], 0)
+
+    def test_gives_coupon_when_model_lacks_data(self):
+        browse(self.session, product_views=3)
+        response = self.evaluate()
+        self.assertEqual(response.data["status"], "offer")
+        self.assertTrue(self.session.offer.model_version.endswith("+demo"))
 
 
 @override_settings(OFFER_CONTROL_SHARE=0.0)

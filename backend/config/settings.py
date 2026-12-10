@@ -23,6 +23,10 @@ OFFER_PERCENT_OFF = env.int("OFFER_PERCENT_OFF", default=10)
 OFFER_CONTROL_SHARE = env.float("OFFER_CONTROL_SHARE", default=0.2)
 OFFER_MIN_PRODUCT_VIEWS = env.int("OFFER_MIN_PRODUCT_VIEWS", default=2)
 OFFER_VALID_HOURS = env.int("OFFER_VALID_HOURS", default=24)
+# Demo mode: every visitor who reaches OFFER_MIN_PRODUCT_VIEWS gets a coupon,
+# whatever the model says. The model still runs (when it has enough data) and
+# its score is stored, but the offer is tagged "+demo" so experiment data stays honest.
+OFFER_DEMO_MODE = env.bool("OFFER_DEMO_MODE", default=False)
 # Set this to the artifact trained for the store-session-v2 feature contract.
 ML_MODEL_PATH = env("ML_MODEL_PATH", default=str(BASE_DIR.parent / "model" / "decision_tree" / "tracker_compatible_model.pkl"))
 # Retained only as a diagnostic feature; it is excluded from store-session-v2 inference.
