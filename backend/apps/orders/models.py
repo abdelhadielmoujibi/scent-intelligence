@@ -11,12 +11,18 @@ class Order(models.Model):
         CANCELLED = "CANCELLED", "Cancelled"
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name="orders")
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    # total = subtotal - discount_amount (what the customer pays).
+    subtotal = models.DecimalField(max_digits=12, decimal_places=2, null=True, blank=True)
+    discount_amount = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    coupon_code = models.CharField(max_length=20, blank=True, default="")
     total = models.DecimalField(max_digits=12, decimal_places=2)
     shipping_name = models.CharField(max_length=200)
     shipping_phone = models.CharField(max_length=40, blank=True)
     shipping_address = models.TextField()
     shipping_city = models.CharField(max_length=100)
     shipping_postal_code = models.CharField(max_length=30, blank=True)
+    gift_wrap = models.BooleanField(default=False)
+    gift_message = models.CharField(max_length=200, blank=True, default="")
     idempotency_key = models.CharField(max_length=64, null=True, blank=True)
     request_fingerprint = models.CharField(max_length=64, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

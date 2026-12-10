@@ -54,7 +54,6 @@ export interface AbirProduct {
 export const ABIR_PRODUCTS: AbirProduct[] = [
   {
     id: "abir-st-moritz",
-    backendId: 1,
     name: "ABIR – ST. MORITZ",
     brand: "ABIR",
     subtitle: "LES EAUX D’ABIR · EAU DE TOILETTE SPRAY",
@@ -93,7 +92,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "abir-crush-absolu",
-    backendId: 2,
     name: "ABIR VELVET CRUSH ABSOLU",
     brand: "ABIR",
     subtitle: "AMBERY · INTENSE",
@@ -126,7 +124,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "abir-velvet",
-    backendId: 3,
     name: "ABIR VELVET",
     brand: "ABIR",
     subtitle: "EAU DE PARFUM SPRAY",
@@ -159,7 +156,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "aura-splendide",
-    backendId: 4,
     name: "AURA D’ABIR SPLENDIDE",
     brand: "ABIR",
     subtitle: "EAU DE PARFUM SPRAY",
@@ -191,7 +187,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "noir-de-abir",
-    backendId: 5,
     name: "NOIR DE ABIR",
     brand: "ABIR",
     subtitle: "EAU DE PARFUM SPRAY",
@@ -224,7 +219,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "abir-no-1-edp",
-    backendId: 6,
     name: "ABIR N°1",
     brand: "ABIR",
     subtitle: "EAU DE PARFUM SPRAY",
@@ -261,7 +255,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "noir-exclusif-coffret",
-    backendId: 7,
     name: "NOIR DE ABIR L’EXCLUSIF LE COFFRET",
     brand: "ABIR",
     subtitle: "LIMITED-EDITION DUO PRESENTATION BOX",
@@ -295,7 +288,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "noir-de-abir-exclusif",
-    backendId: 8,
     name: "NOIR DE ABIR L’EXCLUSIF",
     brand: "ABIR",
     subtitle: "PARFUM EXTRAIT SPRAY",
@@ -330,7 +322,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "oud-royal-extrait",
-    backendId: 9,
     name: "ABIR OUD ROYAL",
     brand: "ABIR",
     subtitle: "EXTRAIT DE PARFUM · ASSAM & GRASSE",
@@ -362,7 +353,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "hojari-sacred",
-    backendId: 10,
     name: "HOJARI SACRED EXTRAIT",
     brand: "ABIR",
     subtitle: "BOSWELLIA SACRA · DHOFAR RESERVE",
@@ -394,7 +384,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "twist-and-spray-set",
-    backendId: 11,
     name: "ABIR TWIST & SPRAY SET",
     brand: "ABIR",
     subtitle: "3.4 FL. OZ. EAU DE PARFUM & PURSE SPRAY",
@@ -423,7 +412,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "bougie-dhiver",
-    backendId: 12,
     name: "ABIR BOUGIE D’HIVER",
     brand: "ABIR",
     subtitle: "SCENTED PORCELAIN CANDLE · 280G",
@@ -452,7 +440,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "discovery-wardrobe",
-    backendId: 13,
     name: "ABIR COFFRET DÉCOUVERTE",
     brand: "ABIR",
     subtitle: "5 × 10 ML SIGNATURE FRAGRANCE WARDROBE",
@@ -481,7 +468,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "bakhoor-amber-candle",
-    backendId: 14,
     name: "AMBRE & BAKHOOR CANDLE",
     brand: "ABIR",
     subtitle: "ARTISANAL HOME VESSEL · 300G",
@@ -510,7 +496,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "mist-cachemire",
-    backendId: 15,
     name: "BRUME DE CACHEMIRE",
     brand: "ABIR",
     subtitle: "LINEN & ROOM PERFUME MIST · 150 ML",
@@ -539,7 +524,6 @@ export const ABIR_PRODUCTS: AbirProduct[] = [
   },
   {
     id: "duo-coffret-noir-n1",
-    backendId: 16,
     name: "LE COFFRET N°1 & NOIR",
     brand: "ABIR",
     subtitle: "HIS & HERS HOLIDAY COLLECTOR SET",

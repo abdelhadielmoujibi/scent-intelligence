@@ -6,6 +6,7 @@ import Image from "next/image";
 import { X, Plus, Minus, Trash2, Search } from "lucide-react";
 import { useCart } from "@/context/CartContext";
 import { useTracking } from "@/context/TrackingContext";
+import { useOffer } from "@/context/OfferContext";
 import { ABIR_PRODUCTS, type AbirProduct } from "@/data/abirCatalog";
 import { toStorefrontProduct, type BackendProductRow } from "@/data/catalogAdapter";
 import { StudioFlaconSvg } from "@/components/AbirVisuals";
@@ -32,6 +33,7 @@ export function AbirOverlays() {
     subtotal,
   } = useCart();
   const { trackEvent } = useTracking();
+  const { offer } = useOffer();
 
   const [sampleChoice, setSampleChoice] = useState("ABIR N°1 · 2 ML");
   const [query, setQuery] = useState("");
@@ -93,7 +95,7 @@ export function AbirOverlays() {
       })
     : catalogProducts.slice(0, 4);
 
-  const wishlistProducts = ABIR_PRODUCTS.filter((p) =>
+  const wishlistProducts = catalogProducts.filter((p) =>
     wishlistIds.includes(p.id)
   );
 
@@ -253,12 +255,12 @@ export function AbirOverlays() {
                         <button
                           onClick={() => {
                             addItem({
-                              key: `${p.id}-${p.sizes[0].label}`,
+                              key: `${p.id}-${p.sizes[p.sizes.length - 1].label}`,
                               id: p.id,
                               backendProductId: p.backendId,
                               name: p.name,
-                              subtitle: `${p.sizes[0].label} · ${p.subtitle}`,
-                              price: p.price,
+                              subtitle: `${p.sizes[p.sizes.length - 1].label} · ${p.subtitle}`,
+                              price: p.sizes[p.sizes.length - 1].price,
                             });
                             closeWishlist();
                           }}
@@ -401,6 +403,7 @@ export function AbirOverlays() {
                 <input
                   type="text"
                   value={giftMessage}
+                  maxLength={200}
                   onChange={(e) => setGiftMessage(e.target.value)}
                   placeholder="ADD A PERSONAL GIFT MESSAGE..."
                   className="w-full text-[11px] px-3 py-2 border border-[#D4D4D4] outline-none placeholder:text-[#999999]"
@@ -413,6 +416,12 @@ export function AbirOverlays() {
                 <span className="text-[#666666]">Complimentary Shipping</span>
                 <span className="font-semibold">FREE</span>
               </div>
+              {offer && (
+                <div className="flex items-center justify-between border border-black bg-white px-3 py-2 text-[11px]">
+                  <span className="font-mono tracking-[0.12em]">{offer.code}</span>
+                  <span className="uppercase tracking-[0.14em]">{offer.percent_off}% off at checkout</span>
+                </div>
+              )}
               <div className="flex items-center justify-between text-sm uppercase tracking-[0.14em] font-semibold">
                 <span>Subtotal</span>
                 <span className="tabular-nums">${subtotal}</span>

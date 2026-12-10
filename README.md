@@ -10,15 +10,15 @@ Scent Intelligence is a perfume storefront with a Django/PostgreSQL backend and 
 | Backend | Django REST Framework APIs exist for accounts, catalog, cart, orders, tracking, predictions, and admin metrics. |
 | Database | PostgreSQL 16 runs through Docker Compose. Migrations are used for backend schema changes. |
 | Tracking | Browser sessions and events are recorded. Page views, page durations, interactions, outcomes, and context are used for session features. |
-| Model | A tracker-compatible from-scratch CART decision-tree artifact is integrated. It uses the `store-session-v1` feature contract and is mounted read-only into the backend container. |
+| Model | A tracker-compatible from-scratch CART decision-tree artifact is integrated. It uses the 9-input `store-session-v2` feature contract and is mounted read-only into the backend container. |
 | Admin ML view | Shows model/training metrics, live metrics, predictions, observed outcomes, session features/readiness, and admin-only suggested next steps. |
-| Customer strategies | Suggestions are informational for admins. No price changes, messages, or storefront interventions are triggered automatically. |
+| Customer strategies | Coupon experiment: during a consented visit, shoppers the model predicts will not buy are randomly split between a coupon window (default 10% off) and a 20% control group. Results are compared in the Django admin dashboard. See [Coupon offers](#coupon-offers). |
 
 ### Known gaps
 
 - Live model metrics will be empty or noisy until the store has accumulated enough predictions and completed outcomes.
 - The initial UCI model benchmark is not proof of performance on perfume shoppers. Monitor it against Scent Intelligence outcomes before using predictions to make customer-facing decisions.
-- Bounce and exit rates are pooled across completed store sessions, not computed from one customer's history. Their minimum-history requirements can delay predictions during cold start.
+- The model is trained on the UCI site, whose visits are much longer than this store's (about 29 product pages per buyer). A shopper simulation (`test/`) shows it under-predicts store buyers. Retrain on consented store outcomes once enough exist.
 - The backend-backed storefront and checkout flow still need end-to-end verification against a running Django/PostgreSQL stack, including duplicate checkout retries and session attribution.
 
 ## Architecture and repository map
@@ -33,6 +33,7 @@ backend/apps/orders/             Checkout, order snapshots, stock handling
 backend/apps/tracking/           Shopping sessions, events, feature aggregation
 backend/apps/predictions/        Model loading, inference, prediction metrics
 model/decision_tree/             Saved CART artifact and reproducible training script
+Manim/                          Manim animations of the decision-tree and logistic-regression formulas
 docs/frontend-tracking-api-contract.md
                                 Event, feature, and readiness contract
 docker-compose.yml               PostgreSQL, Django, cleanup worker, frontend
@@ -101,9 +102,9 @@ Checkout sends an `Idempotency-Key` so retries cannot create duplicate orders or
 - Artifact: `model/decision_tree/tracker_compatible_model.pkl`
 - Training source: [UCI Online Shoppers Purchasing Intention dataset](https://archive.ics.uci.edu/dataset/468/online)
 - Runtime implementation: `backend/apps/predictions/inference.py`
-- Contract: `store-session-v1`
+- Contract: `store-session-v2`
 - Docker path: `/ml-model/decision_tree/tracker_compatible_model.pkl` (read-only mount)
-- Model version currently saved: `cart-store-session-entropy-d8-v1`
+- Model version currently saved: `cart-store-session-v2-entropy-d8`
 - Reproducible training entry point: `python model/decision_tree/train_tracker_model.py`
 
 The active artifact is a CART decision tree implemented from scratch with entropy splits, maximum depth 8, and minimum leaf size 5. It uses the store-session feature order below and a decision threshold of `0.5`.
@@ -117,14 +118,14 @@ Informational
 Informational_Duration
 ProductRelated
 ProductRelated_Duration
-BounceRates
-ExitRates
 Month
 VisitorType
 Weekend
 ```
 
-The storefront does not have equivalent inputs for the source dataset's revenue-attributed `PageValues`, special-day calendar, and numeric OS/browser/region/traffic codes. These are excluded instead of being assigned guessed values. Backend-only diagnostic fields can still appear in the feature inspection response, but only `feature_order` is passed to inference.
+The storefront does not have equivalent inputs for the source dataset's revenue-attributed `PageValues`, special-day calendar, and numeric OS/browser/region/traffic codes. These are excluded instead of being assigned guessed values.
+
+`BounceRates` and `ExitRates` were removed in `store-session-v2`. Their values depend on how many pages a visit contains: the UCI site averages about 30 product pages per visit and this store far fewer, so store exit rates (about 0.09) fall outside the range the tree learned (0.02–0.03), and v1's first split was `ExitRates ≤ 0.040`. Without them the model also needs no completed-session history before it can score a visit. Both rates are still computed and shown as diagnostics. Backend-only diagnostic fields can still appear in the feature inspection response, but only `feature_order` is passed to inference.
 
 ### Saved held-out benchmark
 
@@ -132,26 +133,25 @@ Current artifact metrics are from the original, naturally imbalanced holdout. Th
 
 | Metric | Held-out result |
 | --- | ---: |
-| Accuracy | 65.3% |
-| Precision | 25.9% |
-| Recall | 66.8% |
-| F1 | 37.4% |
-| Specificity | 65.1% |
+| Accuracy | 69.5% |
+| Precision | 26.4% |
+| Recall | 54.2% |
+| F1 | 35.5% |
+| Specificity | 72.4% |
 | Purchase rate in test split | 15.5% |
 | Decision threshold | 50.0% |
 
-Confusion matrix (actual rows, predicted columns): 1,356 true negatives, 728 false positives, 127 false negatives, and 255 true positives. This is a general online-shopping benchmark, not Scent Intelligence production performance. The dashboard separates saved training/test metrics from live store metrics.
+Confusion matrix (actual rows, predicted columns): 1,508 true negatives, 576 false positives, 175 false negatives, and 207 true positives. The previous 11-input v1 tree scored accuracy 65.3%, precision 25.9%, recall 66.8% and F1 37.4% on the same holdout. This is a general online-shopping benchmark, not Scent Intelligence production performance. The dashboard separates saved training/test metrics from live store metrics.
 
 Retrain after changing the contract or feature formulas. The script requires `numpy`, `pandas`, and `scikit-learn`; it trains with the balanced training file, evaluates the untouched original holdout, and saves the artifact at the path above. Recheck test metrics and the decision threshold before deploying a replacement.
 
 ## Prediction readiness and 422/409 handling
 
-Predictions can be requested while a consented session is active once its required telemetry and history are available. The admin must inspect the session before Predict is enabled, and the API rechecks readiness when the request arrives. A session with a recorded purchase outcome cannot be predicted retroactively.
+Predictions can be requested while a consented session is active once its page-view and duration telemetry is available; no store history is needed. The admin must inspect the session before Predict is enabled, and the API rechecks readiness when the request arrives. A session with a recorded purchase outcome cannot be predicted retroactively.
 
 Readiness states:
 
 - `WAITING_FOR_SESSION_DATA`: the session is active, but required page-view or duration telemetry has not arrived yet.
-- `WAITING_FOR_HISTORY`: prior completed-session history is below the minimum needed for rate features.
 - `INCOMPLETE_SESSION_DATA`: required page views or durations are missing.
 - `READY`: all model inputs are available for an estimate from current session activity.
 - `OUTCOME_ALREADY_RECORDED`: the purchase outcome is known, so the API blocks a hindsight prediction.
@@ -161,15 +161,13 @@ Unavailable inputs do not receive invented zero values. The prediction endpoint 
 
 The decision tree was evaluated on completed UCI shopping sessions. An estimate made during an active storefront session uses partial telemetry and has not been validated on partial sessions or Scent Intelligence purchase outcomes; treat it as an exploratory signal.
 
-Rate support thresholds are configurable:
+Tracking settings:
 
 | Setting | Default | Meaning |
 | --- | ---: | --- |
-| `TRACKING_MIN_BOUNCE_RATE_SESSIONS` | 10 | Completed prior sessions of the same landing-page type. |
-| `TRACKING_MIN_EXIT_RATE_PAGE_VIEWS` | 10 | Prior page views for each page type included in exit-rate calculation. |
 | `TRACKING_SESSION_TIMEOUT_MINUTES` | 30 | Inactivity period before abandoned sessions are finalized by the cleanup worker. |
-
-A customer's first completed visit contributes to site-wide historical rates when it matches the page type. One visit does not meet the default minimum by itself; the rates are pooled across visitors, not personalized per user.
+| `TRACKING_MIN_BOUNCE_RATE_SESSIONS` | 10 | Diagnostic only: completed prior sessions needed before the bounce rate is shown. |
+| `TRACKING_MIN_EXIT_RATE_PAGE_VIEWS` | 10 | Diagnostic only: prior page views needed before the exit rate is shown. |
 
 ## Admin dashboard and customer strategy
 
@@ -185,7 +183,21 @@ The admin ML tab currently shows:
   - Purchase outcome recorded: do not show a conversion nudge; use the session for model evaluation and provide normal order information.
   - No-purchase outcome recorded: use it for model evaluation; do not send a follow-up without customer opt-in.
 
-These classes are estimates, not facts about a customer. Do not use them to change prices, hide products, or send unsolicited marketing. Any future customer-facing strategy should be measured against a control group and reviewed using Scent Intelligence outcomes.
+These classes are estimates, not facts about a customer. Do not use them to hide products or send unsolicited marketing. The only customer-facing action is the coupon experiment below, which runs with a randomized control group.
+
+## Coupon offers
+
+`apps/offers` turns the model's classification into one customer-facing action: a coupon window.
+
+1. While a consented visitor browses, the storefront calls `POST /api/offers/sessions/{id}/evaluate/` (with `X-Session-Token`) after page changes, at most every 20 seconds.
+2. Once the visit has at least `OFFER_MIN_PRODUCT_VIEWS` product or category views and every model input is available, the server scores the visit so far with the active model. This decision is made once per session and never changes.
+3. Predicted buyers get no coupon (`NOT_TARGETED`). Predicted non-buyers are randomly assigned: `OFFER_CONTROL_SHARE` (default 20%) to `CONTROL` (no coupon), the rest to `TREATMENT`, which receives a single-use `ABIR-XXXXXX` code for `OFFER_PERCENT_OFF`% (default 10) valid for `OFFER_VALID_HOURS` (default 24).
+4. The customer sees a coupon window and the code is saved in the bag and applied at checkout. The customer never sees the model score or their experiment group.
+5. `POST /api/orders/checkout/` accepts `coupon_code`. The server validates owner, expiry and single use inside the checkout transaction and stores `subtotal`, `discount_amount`, `coupon_code` and `total` on the order. `POST /api/offers/coupons/validate/` lets checkout preview a code.
+
+The **Coupon experiment** panel on the Django admin home compares the purchase rate of the coupon and control groups (finished visits only). Wait for at least 100 finished visits per group before drawing conclusions. Set `OFFER_ENABLED=False` to stop new offers; existing codes stay valid until they expire.
+
+The in-session decision uses the completed-session model on a partial visit. The shopper simulation in `test/` shows that, early in a visit, the model gives almost every visitor a low purchase probability, so in practice most eligible visitors enter the randomized coupon/control split; the comparison stays valid, but targeting is weak until the model is retrained on store outcomes.
 
 ## Current implementation details
 
@@ -206,12 +218,12 @@ The delivery plan and acceptance criteria are in [the roadmap plan](docs/roadmap
 2. **Collect reliable production telemetry.** Explicit opt-in gates session creation, visitor IDs, events, and feature use; users can withdraw consent. Route views, page durations, successful interaction events, sanitized delivery errors, coverage, and readiness signals are implemented. Verify the event sequence against the running commerce stack.
 3. **Build a customer visit history view.** The account page shows only the signed-in customer's consented sessions and separates observed outcomes from model estimates. List responses do not contain session tokens or raw visitor IDs.
 4. **Evaluate against store outcomes.** The admin dashboard reports outcome sample size, confusion matrix, multiple thresholds, Brier score, calibration bands, prediction coverage, and consecutive 30-day score/outcome summaries. These become store evidence only after consented, completed visits with outcomes accumulate; the UCI benchmark remains separate.
-5. **Measure customer strategies.** Suggestions remain admin-only. The [strategy experiment protocol](docs/strategy-experiment-protocol.md) defines the control, outcome, consent, and customer-experience gates required before any customer-facing intervention. No experiment is currently running.
-6. **Revisit the feature/model contract.** The active decision tree uses `store-session-v1` and is evaluated on the original UCI holdout. The benchmark is not proof of performance on perfume shoppers; compare future candidates against the same feature order, holdout policy, calibration, coverage, and consented store outcomes before promotion.
+5. **Measure customer strategies.** The coupon experiment is implemented with a randomized control group (see [Coupon offers](#coupon-offers) and the [strategy experiment protocol](docs/strategy-experiment-protocol.md)). Results accumulate in the Django admin dashboard; no uplift result exists yet.
+6. **Revisit the feature/model contract.** The active decision tree uses `store-session-v2` (9 inputs, no history-based rates) and is evaluated on the original UCI holdout. The benchmark is not proof of performance on perfume shoppers; compare future candidates against the same feature order, holdout policy, calibration, coverage, and consented store outcomes before promotion.
 
 ## Privacy and operational notes
 
 - Keep secrets in `.env`; do not commit `.env`, passwords, JWTs, or session tokens.
 - Analytics collection starts only after an explicit opt-in. The backend HMACs first-party visitor UUIDs and only accepts events for sessions with active consent. Withdrawal stops new collection; previously consented events remain for aggregate measurement as disclosed in the consent control.
 - Keep event paths and metadata free of names, email addresses, raw search text, and unnecessary personal data. Region is not sent by the current storefront; timezone is disclosed in the consent prompt and used for local session features.
-- Keep model artifact and preprocessing/feature contract versioned together. Deploy only the artifact expected by backend inference; never retrain during an API request.
+- Keep model artifact and preprocessing/feature contract versioned together. Deploy only the artifact expected by backend inference;

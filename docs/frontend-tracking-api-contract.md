@@ -145,9 +145,9 @@ Send `X-Session-Token: <opaque-session-token>` for guest sessions. An authentica
 
 ```json
 {
-  "feature_contract_version": "store-session-v1",
+  "feature_contract_version": "store-session-v2",
   "prediction_as_of": "2026-12-02T12:01:31Z",
-  "feature_order": ["Administrative", "Administrative_Duration", "Informational", "Informational_Duration", "ProductRelated", "ProductRelated_Duration", "BounceRates", "ExitRates", "Month", "VisitorType", "Weekend"],
+  "feature_order": ["Administrative", "Administrative_Duration", "Informational", "Informational_Duration", "ProductRelated", "ProductRelated_Duration", "Month", "VisitorType", "Weekend"],
   "features": {
     "Administrative": 0,
     "Administrative_Duration": 0,
@@ -182,13 +182,15 @@ Send `X-Session-Token: <opaque-session-token>` for guest sessions. An authentica
 }
 ```
 
-Zeros mean the session has page telemetry and no views/duration in that category. `null` plus `unavailable_features` means a rate denominator or required event data is not available yet. `feature_order` lists the exact `store-session-v1` inputs; other returned values are diagnostic only. `observed_outcome` is ground truth and must never be passed to a live prediction as an input. The frontend normally does not need to call this endpoint.
+Zeros mean the session has page telemetry and no views/duration in that category. `null` plus `unavailable_features` means a rate denominator or required event data is not available yet. `feature_order` lists the exact `store-session-v2` inputs; other returned values are diagnostic only. `observed_outcome` is ground truth and must never be passed to a live prediction as an input. The frontend normally does not need to call this endpoint.
 
 ## Feature formulas and ownership
 
-These definitions are Scent Intelligence calculations over the events this store collects; some (notably rates) approximate the source dataset's definitions. Frontend sends raw observations; backend owns aggregation. Inference uses only the ordered 11 `store-session-v1` keys. `PageValues`, `SpecialDay`, device/browser labels, region, traffic source, and interaction totals remain diagnostic or collection data and are not model inputs. `ExitPageType` and `SinglePageSessionProxy` are diagnostic fields.
+These definitions are Scent Intelligence calculations over the events this store collects; some (notably rates) approximate the source dataset's definitions. Frontend sends raw observations; backend owns aggregation. Inference uses only the ordered 9 `store-session-v2` keys. `PageValues`, `SpecialDay`, device/browser labels, region, traffic source, and interaction totals remain diagnostic or collection data and are not model inputs. `ExitPageType` and `SinglePageSessionProxy` are diagnostic fields.
 
-### BounceRates
+### BounceRates (diagnostic only since store-session-v2)
+
+Both rates below are still computed and shown, but they are not model inputs: their values depend on pages per visit, which is far lower in this store than on the UCI site the model was trained on (see `docs/model-contract-review.md`).
 
 A completed session is a bounce when it has exactly one `PAGE_VIEW` and no meaningful interaction. Meaningful interactions are `CATEGORY_VIEW`, `SEARCH`, `ADD_TO_CART`, `REMOVE_FROM_CART`, and `CHECKOUT_STARTED`. `PAGE_DURATION` alone does not count. Product/category view events are not needed if the frontend already sends one `PAGE_VIEW` for each route.
 
@@ -198,7 +200,7 @@ For a live prediction, use earlier completed sessions only. For the current sess
 
 Leave it `null` until at least `TRACKING_MIN_BOUNCE_RATE_SESSIONS` prior completed sessions share the landing page type (default 10). Do not use the current session's eventual bounce label as an input to its own live prediction.
 
-### ExitRates
+### ExitRates (diagnostic only since store-session-v2)
 
 An exit is the last `PAGE_VIEW` in a completed session. For each distinct page type viewed so far in the current session:
 
@@ -255,4 +257,4 @@ The backend owns this initial configurable mapping; frontend must never send val
 
 `SpecialDay` is a proximity score: `1.0` on a configured special date, declining linearly to `0.0` at the edge of `SPECIAL_DAY_WINDOW_DAYS`. Black Friday (the day after the fourth Thursday of November) is included automatically. Add other dates through `SPECIAL_DAY_DATES` in `.env` if needed.
 
-The backend feature builder implements `store-session-v1`; its inference artifact is `model/decision_tree/tracker_compatible_model.pkl`, reproducibly trained by `model/decision_tree/train_tracker_model.py`. It uses the UCI source dataset's original class balance for the holdout evaluation and excludes features whose meanings or encodings do not match the store's observations. Store-based evaluation is still required before customer-facing use. An active session can be scored once all required telemetry and history are available; a session with a recorded outcome is rejected with `OUTCOME_ALREADY_RECORDED`. The decision tree was evaluated on completed UCI sessions, so active-session scores are exploratory and not validated on partial-session data. `POST /predictions/sessions/{id}/predict/` returns `409` with `WAITING_FOR_SESSION_DATA`, `WAITING_FOR_HISTORY`, or `INCOMPLETE_SESSION_DATA` when inputs are not ready. The admin reads readiness from the feature endpoint and disables Predict until it is ready. Any feature change requires a new contract/model version and evaluation.
+The backend feature builder implements `store-session-v2` (9 inputs); its inference artifact is `model/decision_tree/tracker_compatible_model.pkl`, reproducibly trained by `model/decision_tree/train_tracker_model.py`. It uses the UCI source dataset's original class balance for the holdout evaluation and excludes features whose meanings or encodings do not match the store's observations. Store-based evaluation is still required before customer-facing use. An active session can be scored once all required telemetry and history are available; a session with a recorded outcome is rejected with `OUTCOME_ALREADY_RECORDED`. The decision tree was evaluated on completed UCI sessions, so active-session scores are exploratory and not validated on partial-session data. `POST /predictions/sessions/{id}/predict/` returns `409` with `WAITING_FOR_SESSION_DATA`, `WAITING_FOR_HISTORY`, or `INCOMPLETE_SESSION_DATA` when inputs are not ready. The admin reads readiness from the feature endpoint and disables Predict until it is ready. Any feature change requires a new contract/model version and evaluation.

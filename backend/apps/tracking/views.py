@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from apps.accounts.models import User
 from apps.predictions.inference import prediction_readiness
 from .features import build_session_features
-from .models import SessionEvent, ShoppingSession
+from .models import ShoppingSession
 from .serializers import SessionEventSerializer, SessionListSerializer, ShoppingSessionSerializer
 
 

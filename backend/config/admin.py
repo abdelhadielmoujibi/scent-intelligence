@@ -173,11 +173,22 @@ class ScentAdminSite(AdminSite):
             return value if value else "—"
 
         extra_context = extra_context or {}
+        extra_context.update(self._model_accuracy_context())
+        extra_context.update(self._offer_experiment_context())
         extra_context.update({
             "dashboard_total_users": display_count(get_user_model().objects.count()),
             "dashboard_active_products": display_count(Product.objects.filter(is_active=True).count()),
             "dashboard_stock_units": display_count(Product.objects.filter(is_active=True).aggregate(total=Sum("stock"))["total"] or 0),
-            "dashboard_low_stock": Product.objects.filter(is_active=True, stock__lte=5).count() or "Clear",
+            # A count, not "Clear": with no active products there is nothing to
+            # report ("—"); otherwise 0 is a real, good answer.
+            "dashboard_low_stock": (
+                Product.objects.filter(is_active=True, stock__lte=5).count()
+                if Product.objects.filter(is_active=True).exists() else "—"
+            ),
+            "dashboard_low_stock_hint": (
+                "Products with 5 units or fewer"
+                if Product.objects.filter(is_active=True).exists() else "No active products yet"
+            ),
             "dashboard_visits": display_count(dashboard_visits),
             "dashboard_show_sample_analytics": show_sample_analytics,
             "dashboard_identified_visitors": display_count(identified_visitors),
@@ -203,3 +214,103 @@ class ScentAdminSite(AdminSite):
             "dashboard_top_visitors": top_visitors,
         })
         return super().index(request, extra_context=extra_context)
+
+    @staticmethod
+    def _offer_experiment_context():
+        """Coupon experiment: purchase rate with vs. without a coupon.
+
+        Only visitors the model predicted would NOT buy are compared; they were
+        randomly split between a coupon (treatment) and no coupon (control).
+        Rates use finished sessions with a known outcome only.
+        """
+        from apps.offers.services import experiment_summary
+
+        summary = experiment_summary()
+        return {
+            "offer_enabled": summary["enabled"],
+            "offer_percent_off": summary["percent_off"],
+            "offer_control_share": summary["control_share_percent"],
+            "offer_arms": summary["arms"],
+            "offer_uplift": summary["uplift_points"],
+            "offer_not_targeted": summary["not_targeted"],
+            "offer_small_sample": summary["small_sample"],
+        }
+
+    @staticmethod
+    def _model_accuracy_context():
+        """How often stored predictions matched the real purchase outcome.
+
+        Only real data is used (never the sample preview values): consented
+        sessions that have both a stored prediction from the active model and
+        an observed outcome.
+        """
+        from apps.predictions.inference import model_status
+        from apps.tracking.models import ShoppingSession
+
+        model = model_status()
+        version = model.get("version")
+        predicted = ShoppingSession.objects.filter(analytics_consent=True, predicted_purchase__isnull=False)
+        if version:
+            predicted = predicted.filter(model_version=version)
+        evaluated = predicted.filter(revenue__isnull=False)
+        counts = evaluated.aggregate(
+            tp=Count("pk", filter=Q(predicted_purchase=True, revenue=True)),
+            tn=Count("pk", filter=Q(predicted_purchase=False, revenue=False)),
+            fp=Count("pk", filter=Q(predicted_purchase=True, revenue=False)),
+            fn=Count("pk", filter=Q(predicted_purchase=False, revenue=True)),
+        )
+        total = sum(counts.values())
+        correct = counts["tp"] + counts["tn"]
+        purchases = counts["tp"] + counts["fn"]
+
+        def percent(part, whole):
+            return round(part / whole * 100, 1) if whole else None
+
+        # Donut slices: the two kinds of correct answer, then the two mistakes,
+        # drawn with the same stroke-dasharray technique as the outcome donut.
+        circumference = round(2 * pi * 52, 2)
+        slices = [
+            ("tp", "Correct · predicted buy, bought", "correct-buy"),
+            ("tn", "Correct · predicted no buy, didn't buy", "correct-nobuy"),
+            ("fp", "Wrong · predicted buy, didn't buy", "wrong-buy"),
+            ("fn", "Wrong · missed a buyer", "wrong-missed"),
+        ]
+        visible = [s for s in slices if counts[s[0]] > 0]
+        gap = 2 if len(visible) > 1 else 0  # surface gap between adjacent slices
+        model_donut, offset = [], 0.0
+        for key, label, kind in slices:
+            count = counts[key]
+            arc = circumference * count / total if total else 0
+            model_donut.append({
+                "label": label,
+                "kind": kind,
+                "count": count,
+                "percent": percent(count, total) or 0,
+                "arc": round(max(arc - gap, 0), 2),
+                "offset": round(-offset, 2),
+                "visible": count > 0,
+            })
+            offset += arc
+
+        benchmark = model.get("training_metrics") or {}
+        benchmark_accuracy = benchmark.get("accuracy")
+        test_purchase_rate = benchmark.get("test_purchase_rate")
+        return {
+            "model_available": model.get("available", False),
+            "model_version": version,
+            "model_evaluated": total,
+            "model_correct": correct,
+            "model_wrong": total - correct,
+            "model_accuracy": percent(correct, total),
+            # A model that always says "no purchase" would score this; real
+            # accuracy should be compared against it, not against 0%.
+            "model_baseline_accuracy": percent(max(purchases, total - purchases), total),
+            "model_purchases_caught": percent(counts["tp"], purchases),
+            "model_counts": counts,
+            "model_donut": model_donut,
+            "model_donut_circumference": circumference,
+            "model_pending_outcome": predicted.filter(revenue__isnull=True).count(),
+            "model_small_sample": 0 < total < 30,
+            "model_benchmark_accuracy": round(benchmark_accuracy * 100, 1) if benchmark_accuracy is not None else None,
+            "model_benchmark_baseline": round((1 - test_purchase_rate) * 100, 1) if test_purchase_rate is not None else None,
+        }

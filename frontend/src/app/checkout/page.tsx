@@ -2,13 +2,19 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Check, Lock, ShieldCheck, ShoppingBag, Sparkles, Truck, ArrowRight } from "lucide-react";
+import { Check, Lock, ShieldCheck, ShoppingBag, Sparkles, Tag, Truck, ArrowRight } from "lucide-react";
 import { AbirHeader } from "@/components/AbirHeader";
 import { AbirFooter } from "@/components/AbirFooter";
 import { AbirOverlays } from "@/components/AbirOverlays";
 import { useAuth } from "@/context/AuthContext";
 import { OrderRecord, useCart } from "@/context/CartContext";
 import { useTracking } from "@/context/TrackingContext";
+import { useOffer } from "@/context/OfferContext";
+
+interface AppliedCoupon {
+  code: string;
+  percent_off: number;
+}
 
 export default function CheckoutPage() {
   const { user, accessToken, authMode, refreshAccessToken } = useAuth();
@@ -24,6 +30,65 @@ export default function CheckoutPage() {
     openBag,
   } = useCart();
   const { session, trackEvent, markSessionPurchased } = useTracking();
+  const { offer, clearOffer } = useOffer();
+
+  const [couponInput, setCouponInput] = useState("");
+  const [appliedCoupon, setAppliedCoupon] = useState<AppliedCoupon | null>(null);
+  const [couponMsg, setCouponMsg] = useState<string | null>(null);
+  const [couponChecking, setCouponChecking] = useState(false);
+  const autoAppliedRef = useRef<string | null>(null);
+
+  // Display estimate only; the server recalculates the discount at checkout.
+  const discount = appliedCoupon ? Math.round(subtotal * appliedCoupon.percent_off) / 100 : 0;
+  const payable = Math.max(0, subtotal - discount);
+
+  const applyCoupon = async (rawCode: string) => {
+    const code = rawCode.trim().toUpperCase();
+    setCouponMsg(null);
+    if (!code) return;
+    if (authMode !== "backend" || !accessToken) {
+      setCouponMsg("Sign in to use a coupon code.");
+      return;
+    }
+    setCouponChecking(true);
+    try {
+      const send = (token: string) =>
+        fetch("/api/offers/coupons/validate", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+          body: JSON.stringify({ code }),
+        });
+      let res = await send(accessToken);
+      if (res.status === 401) {
+        const fresh = await refreshAccessToken();
+        if (fresh) res = await send(fresh);
+      }
+      const data = (await res.json().catch(() => ({}))) as { code?: string; percent_off?: number; detail?: string };
+      if (res.ok && data.code && data.percent_off) {
+        setAppliedCoupon({ code: data.code, percent_off: data.percent_off });
+        setCouponInput(data.code);
+        return;
+      }
+      setAppliedCoupon(null);
+      setCouponMsg(data.detail || "This coupon code could not be applied.");
+      if (offer?.code === code && (data.code === "COUPON_USED" || data.code === "COUPON_EXPIRED")) clearOffer();
+    } catch {
+      setCouponMsg("The store could not be reached to check this code.");
+    } finally {
+      setCouponChecking(false);
+    }
+  };
+
+  // Apply the coupon offered during this visit automatically, once.
+  useEffect(() => {
+    if (!offer || authMode !== "backend" || !accessToken || confirmedOrder) return;
+    if (autoAppliedRef.current === offer.code) return;
+    autoAppliedRef.current = offer.code;
+    setCouponInput(offer.code);
+    void applyCoupon(offer.code);
+    // applyCoupon is recreated each render; the ref guards against repeats.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [offer, authMode, accessToken]);
 
   const [shippingName, setShippingName] = useState("");
   const [shippingPhone, setShippingPhone] = useState("");
@@ -87,6 +152,8 @@ export default function CheckoutPage() {
     shipping_address: shippingAddress.trim(),
     shipping_city: shippingCity.trim(),
     shipping_postal_code: shippingPostalCode.trim() || undefined,
+    gift_wrap: giftWrap,
+    gift_message: giftMessage.trim(),
     items: items.map((item, idx) => ({
       id: idx + 1,
       product_name: item.name,
@@ -136,6 +203,9 @@ export default function CheckoutPage() {
           shipping_address: shippingAddress.trim(),
           shipping_city: shippingCity.trim(),
           shipping_postal_code: shippingPostalCode.trim(),
+          gift_wrap: giftWrap,
+          gift_message: giftMessage.trim().slice(0, 200),
+          ...(appliedCoupon ? { coupon_code: appliedCoupon.code } : {}),
         };
 
         const sendCheckout = async (token: string) =>
@@ -171,11 +241,18 @@ export default function CheckoutPage() {
             // The next checkout can overwrite this key if browser storage is disabled.
           }
           checkoutIdempotencyKeyRef.current = null;
+          if (record.coupon_code) clearOffer();
           setConfirmedOrder(record);
           return;
         }
 
         const errData = await res.json().catch(() => ({}));
+        if (typeof errData?.code === "string" && errData.code.startsWith("COUPON_")) {
+          // The server refused the coupon: drop it so the customer can still order.
+          setAppliedCoupon(null);
+          setCouponMsg(errData.detail ?? "This coupon could not be applied.");
+          if (errData.code !== "COUPON_INVALID") clearOffer();
+        }
         const message =
           typeof errData?.detail === "string"
             ? errData.detail
@@ -248,6 +325,12 @@ export default function CheckoutPage() {
                 {confirmedOrder.shipping_phone && (
                   <p className="text-[#767676]">{confirmedOrder.shipping_phone}</p>
                 )}
+                {confirmedOrder.gift_wrap && (
+                  <p className="text-[#4A4A4A]">Signature gift box included</p>
+                )}
+                {confirmedOrder.gift_message && (
+                  <p className="italic text-[#666666]">“{confirmedOrder.gift_message}”</p>
+                )}
               </div>
 
               <div className="space-y-1.5">
@@ -277,6 +360,15 @@ export default function CheckoutPage() {
                   <span className="font-medium tabular-nums">${item.subtotal}</span>
                 </div>
               ))}
+              {Number(confirmedOrder.discount_amount ?? 0) > 0 && (
+                <div className="space-y-1 pt-3 text-xs text-[#555555]">
+                  <div className="flex justify-between"><span>Subtotal</span><span className="tabular-nums">${confirmedOrder.subtotal}</span></div>
+                  <div className="flex justify-between text-black">
+                    <span>Coupon {confirmedOrder.coupon_code}</span>
+                    <span className="tabular-nums">−${confirmedOrder.discount_amount}</span>
+                  </div>
+                </div>
+              )}
               <div className="flex items-center justify-between pt-3 text-sm font-semibold uppercase tracking-[0.12em]">
                 <span>{confirmedOrder.mode === "backend" ? "Total Paid" : "Preview Total"}</span>
                 <span className="tabular-nums">${confirmedOrder.total}</span>
@@ -474,7 +566,7 @@ export default function CheckoutPage() {
                       disabled={submitting}
                       className="w-full py-4 bg-black text-white text-xs uppercase tracking-[0.22em] font-semibold hover:bg-[#222222] transition disabled:opacity-50"
                     >
-                      {submitting ? "Processing Order..." : `Complete Order · $${subtotal}`}
+                      {submitting ? "Processing Order..." : `Complete Order · $${payable.toFixed(2)}`}
                     </button>
                   ) : (
                     <button
@@ -540,11 +632,66 @@ export default function CheckoutPage() {
                   </div>
                 )}
 
+                <form
+                  className="border-t border-[#E5E5E5] pt-4 space-y-2"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    void applyCoupon(couponInput);
+                  }}
+                >
+                  <label htmlFor="coupon-code" className="flex items-center gap-1.5 text-[10px] uppercase tracking-[0.18em] text-[#555555]">
+                    <Tag className="w-3.5 h-3.5" />
+                    Coupon code
+                  </label>
+                  <div className="flex">
+                    <input
+                      id="coupon-code"
+                      type="text"
+                      value={couponInput}
+                      onChange={(event) => {
+                        setCouponInput(event.target.value);
+                        if (appliedCoupon) setAppliedCoupon(null);
+                      }}
+                      placeholder="ABIR-XXXXXX"
+                      maxLength={20}
+                      autoComplete="off"
+                      className="min-w-0 flex-1 border border-[#D4D4D4] bg-white px-3 py-2.5 font-mono text-xs uppercase tracking-[0.12em] outline-none focus:border-black"
+                    />
+                    <button
+                      type="submit"
+                      disabled={couponChecking || !couponInput.trim()}
+                      className="border border-l-0 border-black bg-black px-4 text-[10px] uppercase tracking-[0.16em] text-white disabled:opacity-40"
+                    >
+                      {couponChecking ? "Checking…" : appliedCoupon ? "Applied" : "Apply"}
+                    </button>
+                  </div>
+                  {appliedCoupon && (
+                    <p role="status" className="flex items-center gap-1.5 text-[11px] text-black">
+                      <Check className="w-3.5 h-3.5" />
+                      {appliedCoupon.percent_off}% off applied
+                      <button
+                        type="button"
+                        onClick={() => setAppliedCoupon(null)}
+                        className="ml-auto text-[10px] uppercase tracking-[0.14em] text-[#767676] underline hover:text-black"
+                      >
+                        Remove
+                      </button>
+                    </p>
+                  )}
+                  {couponMsg && <p role="status" className="text-[11px] text-red-800">{couponMsg}</p>}
+                </form>
+
                 <div className="border-t border-[#E5E5E5] pt-4 space-y-2 text-xs">
                   <div className="flex justify-between text-[#555555]">
                     <span>Subtotal</span>
                     <span className="tabular-nums">${subtotal.toFixed(2)}</span>
                   </div>
+                  {appliedCoupon && (
+                    <div className="flex justify-between text-black">
+                      <span>Coupon {appliedCoupon.code} (−{appliedCoupon.percent_off}%)</span>
+                      <span className="tabular-nums">−${discount.toFixed(2)}</span>
+                    </div>
+                  )}
                   <div className="flex justify-between text-[#555555]">
                     <span className="inline-flex items-center gap-1.5">
                       <Truck className="w-3.5 h-3.5" />
@@ -554,7 +701,7 @@ export default function CheckoutPage() {
                   </div>
                   <div className="flex justify-between pt-3 border-t border-[#E5E5E5] text-sm font-semibold uppercase tracking-[0.14em]">
                     <span>Total</span>
-                    <span className="tabular-nums">${subtotal.toFixed(2)}</span>
+                    <span className="tabular-nums">${payable.toFixed(2)}</span>
                   </div>
                 </div>
               </div>

@@ -123,6 +123,14 @@ function clearTrackingStorage(includeVisitor = true) {
   }
 }
 
+// The events API rejects a closed, unknown, or consent-withdrawn session with a
+// 400 whose error is keyed on `session_token`.
+async function isClosedSessionResponse(response: Response): Promise<boolean> {
+  if (response.status !== 400) return false;
+  const body = (await response.clone().json().catch(() => null)) as { session_token?: unknown } | null;
+  return Boolean(body && body.session_token);
+}
+
 const TrackingContext = createContext<TrackingContextValue | null>(null);
 
 export function inferPageType(pathname: string): TrackingPageType {
@@ -175,6 +183,7 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
   const authIdentityInitializedRef = useRef(false);
   const sessionCreationRef = useRef<Promise<TrackingSessionState | null> | null>(null);
   const consentRef = useRef<AnalyticsConsent>("unknown");
+  const restartingSessionRef = useRef(false);
 
   useEffect(() => {
     sessionRef.current = session;
@@ -266,7 +275,11 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
               const existingRaw = sessionStorage.getItem(SESSION_KEY);
               if (existingRaw) {
                 const parsed = JSON.parse(existingRaw) as TrackingSessionState;
-                const ownerMatches = String(parsed.ownerUserId ?? "") === String(user?.id ?? "");
+                // A guest visit continues after the guest signs in or signs up, so the
+                // browsing that led to a purchase keeps its purchase outcome. Another
+                // account's visit is never resumed.
+                const wasGuestVisit = parsed.ownerUserId == null || parsed.ownerUserId === "";
+                const ownerMatches = wasGuestVisit || String(parsed.ownerUserId) === String(user?.id ?? "");
                 if (parsed?.session_token && parsed.analyticsConsent === true && parsed.backendConnected && ownerMatches) {
                   return parsed;
                 }
@@ -383,7 +396,9 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
     const identityChanged = authIdentityInitializedRef.current && String(prevUserId ?? "") !== String(currentUserId ?? "");
     authIdentityInitializedRef.current = true;
     lastAuthUserIdRef.current = currentUserId;
-    const forceReset = identityChanged;
+    // Start a new visit only when a signed-in account signs out or switches;
+    // a guest signing in keeps the current visit.
+    const forceReset = identityChanged && prevUserId != null;
 
     void createOrResumeSession(forceReset).then((next) => {
       if (!active || !next) return;
@@ -451,6 +466,26 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
     }).catch(() => {});
   }, [accessToken, authMode]);
 
+  // The backend closes idle sessions after the inactivity timeout. A tab that
+  // resumes later still holds the old token, so replace it with a fresh visit.
+  const restartClosedSession = useCallback((closed: TrackingSessionState) => {
+    if (restartingSessionRef.current || sessionRef.current?.session_token !== closed.session_token) return;
+    restartingSessionRef.current = true;
+    clearTrackingStorage(false);
+    lastTrackedRouteRef.current = null;
+    void createOrResumeSession(true)
+      .then((fresh) => {
+        if (fresh && consentRef.current === "granted") {
+          sessionRef.current = fresh;
+          setSession(fresh);
+          setRecentEvents([]);
+        }
+      })
+      .finally(() => {
+        restartingSessionRef.current = false;
+      });
+  }, [createOrResumeSession]);
+
   const trackEvent = useCallback(
     (input: TrackEventInput) => {
       if (consentRef.current !== "granted") return;
@@ -492,15 +527,19 @@ export function TrackingProvider({ children }: { children: React.ReactNode }) {
         },
         body: JSON.stringify(payload),
         keepalive: true,
-      }).then((response) => {
+      }).then(async (response) => {
         if (response.ok) {
           setDeliveryDiagnostics((current) => ({ ...current, delivered: current.delivered + 1 }));
+          return;
+        }
+        if (await isClosedSessionResponse(response)) {
+          restartClosedSession(currentSession);
           return;
         }
         reportDeliveryError(currentSession, response.status >= 500 ? "HTTP_5XX" : "HTTP_4XX");
       }).catch(() => reportDeliveryError(currentSession, "NETWORK"));
     },
-    [accessToken, analyticsConsent, authMode, pathname, reportDeliveryError]
+    [accessToken, analyticsConsent, authMode, pathname, reportDeliveryError, restartClosedSession]
   );
 
   useEffect(() => {
